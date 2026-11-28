@@ -11,6 +11,12 @@ Parameters:
     Type: String
     Default: SilverUmer21/12_beads_RL_mlops
     Description: owner/name of the GitHub repository allowed to deploy
+  GitHubOidcSubject:
+    Type: String
+    Default: repo:SilverUmer21@142928131/12_beads_RL_mlops@1424482434
+    Description: >-
+      Subject prefix GitHub puts in OIDC tokens for this repository when it uses immutable
+      subjects (owner@id/repo@id); see GET /repos/OWNER/REPO/actions/oidc/customization/sub
   DvcBucket:
     Type: String
     Default: barahai-dvc-silverumer21
@@ -133,7 +139,10 @@ Resources:
             Condition:
               StringEquals:
                 token.actions.githubusercontent.com:aud: sts.amazonaws.com
-                token.actions.githubusercontent.com:sub: !Sub repo:${GitHubRepo}:environment:production
+              StringLike:
+                token.actions.githubusercontent.com:sub:
+                  - !Sub repo:${GitHubRepo}:environment:production
+                  - !Sub ${GitHubOidcSubject}:environment:production
       Policies:
         - PolicyName: barahai-deploy
           PolicyDocument:
@@ -189,7 +198,9 @@ Resources:
               StringEquals:
                 token.actions.githubusercontent.com:aud: sts.amazonaws.com
               StringLike:
-                token.actions.githubusercontent.com:sub: !Sub repo:${GitHubRepo}:*
+                token.actions.githubusercontent.com:sub:
+                  - !Sub repo:${GitHubRepo}:*
+                  - !Sub ${GitHubOidcSubject}:*
       Policies:
         - PolicyName: barahai-ci-read
           PolicyDocument:
