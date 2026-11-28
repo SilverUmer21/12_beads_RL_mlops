@@ -78,13 +78,13 @@
             "lastNotNull"
           ]
         },
-        "textMode": "value_and_name"
+        "textMode": "value"
       },
       "targets": [
         {
           "refId": "A",
           "expr": "sum(rate(barahai_shadow_agreement_total{agree=\"true\"}[1h])) / sum(rate(barahai_shadow_agreement_total[1h]))",
-          "legendFormat": "",
+          "legendFormat": "Shadow agreement rate",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -118,13 +118,13 @@
             "lastNotNull"
           ]
         },
-        "textMode": "value_and_name"
+        "textMode": "value"
       },
       "targets": [
         {
           "refId": "A",
           "expr": "sum(barahai_games_total)",
-          "legendFormat": "",
+          "legendFormat": "Games recorded",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -158,13 +158,13 @@
             "lastNotNull"
           ]
         },
-        "textMode": "value_and_name"
+        "textMode": "value"
       },
       "targets": [
         {
           "refId": "A",
           "expr": "sum(rate(http_requests_total[5m]))",
-          "legendFormat": "",
+          "legendFormat": "Requests per second (5m)",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"

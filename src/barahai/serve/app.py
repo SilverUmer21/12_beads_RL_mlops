@@ -11,6 +11,7 @@ server simple, lets it run several workers, and means a restart loses nothing.
 * ``GET  /api/games/{id}`` a recorded game, move by move (for the replay viewer)
 * ``GET  /api/leaderboard`` named players' results against each model version
 * ``GET  /api/model``    which model versions are loaded
+* ``GET  /api/shadow``   how often the shadow model agrees with the champion
 * ``GET  /api/health``   liveness and readiness
 * ``GET  /metrics``      Prometheus metrics
 * ``GET  /``             the web page to play against the model
@@ -18,9 +19,10 @@ server simple, lets it run several workers, and means a restart loses nothing.
 
 Shadow deployment: the champion's move is always the one returned. If a
 shadow model is present (the registry's challenger, or the previous champion
-right after a promotion) it scores every move request too, silently; whether it
-agreed with the champion and how long it took are recorded as metrics, so two
-models can be compared on real traffic.
+right after a promotion) it scores the same position **after** the response is
+sent, so it never adds latency for the player. Whether it agreed with the
+champion and how long it took are recorded as metrics (and summarised at
+``GET /api/shadow``), so two models can be compared on real traffic.
 """
 
 from __future__ import annotations
@@ -34,7 +36,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException
+from fastapi import BackgroundTasks, FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from prometheus_client import Counter, Gauge, Histogram
@@ -96,6 +98,8 @@ def init_db(path: Path) -> None:
 
 STATE: dict = {}
 DB_LOCK = threading.Lock()
+SHADOW_LOCK = threading.Lock()
+SHADOW_TOTALS = {"moves": 0, "agreed": 0}
 
 
 @asynccontextmanager
@@ -224,13 +228,38 @@ def model_info() -> dict:
     }
 
 
+@app.get("/api/shadow")
+def shadow_summary() -> dict:
+    """How often the shadow model agreed with the champion since the server started."""
+    models = STATE["models"]
+    with SHADOW_LOCK:
+        moves, agreed = SHADOW_TOTALS["moves"], SHADOW_TOTALS["agreed"]
+    return {
+        "champion": models["champion"].version,
+        "shadow": models["shadow"].version if "shadow" in models else None,
+        "moves": moves,
+        "agreed": agreed,
+        "agreement": round(agreed / moves, 4) if moves else None,
+    }
+
+
 @app.post("/api/state")
 def state(game: GameIn) -> dict:
     return describe_state(replay(game.actions), game.actions)
 
 
+def score_shadow(model: Model, s: GameState, champion_action: int, mode: str, simulations: int) -> None:
+    """Let the shadow model choose a move for the same position and record whether it agreed."""
+    b, _, _ = choose_move(model, s, mode, simulations)
+    agree = b == champion_action
+    SHADOW.labels(str(agree).lower()).inc()
+    with SHADOW_LOCK:
+        SHADOW_TOTALS["moves"] += 1
+        SHADOW_TOTALS["agreed"] += agree
+
+
 @app.post("/api/move", response_model=MoveOut)
-def move(req: MoveIn) -> MoveOut:
+def move(req: MoveIn, background: BackgroundTasks) -> MoveOut:
     s = replay(req.actions)
     if s.is_terminal:
         raise HTTPException(status_code=409, detail="the game is over")
@@ -239,10 +268,9 @@ def move(req: MoveIn) -> MoveOut:
     a, value, dt = choose_move(champ, s, req.mode, req.simulations)
     shadow = None
     if "shadow" in models:
-        b, b_value, b_dt = choose_move(models["shadow"], s, req.mode, req.simulations)
-        SHADOW.labels(str(a == b).lower()).inc()
-        shadow = {"version": models["shadow"].version, "agrees": a == b, "value": round(b_value, 4),
-                  "latency_ms": round(b_dt * 1000, 2)}
+        # Scored after the response is sent, so the shadow model never slows the player down.
+        background.add_task(score_shadow, models["shadow"], s, a, req.mode, req.simulations)
+        shadow = {"version": models["shadow"].version, "scored": "in the background"}
     m = s.describe(a)
     sep = "x" if m.captured is not None else "-"
     return MoveOut(

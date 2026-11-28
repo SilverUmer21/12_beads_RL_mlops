@@ -48,7 +48,10 @@ def test_move_is_legal_and_shadowed(client, mode):
     assert r.status_code == 200
     body = r.json()
     assert GameState.new().is_legal(body["action"])
-    assert body["shadow"]["version"] == "test-2" and isinstance(body["shadow"]["agrees"], bool)
+    assert body["shadow"]["version"] == "test-2"
+    # The shadow model is scored after the response; the test client runs background tasks before returning.
+    summary = client.get("/api/shadow").json()
+    assert summary["shadow"] == "test-2" and summary["moves"] >= 1 and 0 <= summary["agreement"] <= 1
 
 
 def test_illegal_history_is_rejected(client):

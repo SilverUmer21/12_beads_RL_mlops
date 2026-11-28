@@ -7,6 +7,9 @@ in code: no image or audio files.
 
 ![Barah Goti mid-game: a chain capture in progress](docs/screenshot.png)
 
+**Play it live:** https://13-237-219-175.sslip.io · API docs: [/docs](https://13-237-219-175.sslip.io/docs) ·
+monitoring: [/grafana](https://13-237-219-175.sslip.io/grafana) (the server may be stopped outside demos)
+
 It also has a reinforcement learning agent with a full MLOps pipeline: versioned datasets
 (DVC), a repeatable training pipeline, experiment tracking and a model registry (MLflow)
 in [Phase 1](#phase-1-the-mlops-pipeline), and a containerised inference server deployed
@@ -168,16 +171,24 @@ server replays them with the rules engine, so it can restart or scale without lo
 | `POST /api/move` | The model's move: network only (`policy`) or network-guided search (`search`) |
 | `POST /api/analyse` | Who is winning (evaluation bar) and the model's top moves |
 | `POST /api/state` | Board, side to move, legal moves, result |
-| `POST /api/games` | Record a finished game (validated by replaying it) |
+| `POST /api/games` | Record a finished game (validated by replaying it), with an optional player name |
+| `GET /api/games/{id}` | A recorded game, move by move (the page's replay viewer) |
+| `GET /api/leaderboard` | Named players' results against each model version |
 | `GET /api/stats` | Results per model version |
+| `GET /api/shadow` | How often the shadow model agrees with the champion |
 | `GET /api/health`, `GET /api/model` | Health check and loaded model versions |
 | `GET /metrics` | Prometheus metrics |
 | `GET /docs` | Interactive API documentation |
 
 **Shadow deployment.** The image carries two models: the champion answers every request,
 and the shadow model (the previous champion, or a registered challenger) scores the same
-position silently. Whether they agree and how long each took are exported as metrics, so a
-new model is compared with the old one on real games before anyone relies on it.
+position **after the response is sent**, so it never slows the player down. Whether they
+agree and how long each took are exported as metrics, so a new model is compared with the
+old one on real games before anyone relies on it. Results: [docs/shadow-report.md](docs/shadow-report.md).
+
+**Load test:** k6 script and results in [docs/load-test.md](docs/load-test.md).
+CI also runs an engine speed benchmark ([`scripts/benchmark.py`](scripts/benchmark.py)) and
+fails if a change makes the rules engine more than 10% slower than `main`.
 
 ### Containers
 

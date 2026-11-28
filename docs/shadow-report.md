@@ -6,7 +6,8 @@ How the champion (v2) and the shadow model (v1) compare on real games played on 
 
 The server loads two models. The **champion** answers every `POST /api/move`; its move is the
 one played. The **shadow** model (here the previous champion, v1) scores the same position on
-every request, silently: its move is never shown to the player. The server records whether the
+every request, silently and after the response has been sent, so it never adds latency for
+the player: its move is never shown to the player. The server records whether the
 shadow picked the same move (`barahai_shadow_agreement_total`) and how long each model took
 (`barahai_inference_seconds`, by role). So a new model can be compared with the old one on real
 traffic, with no risk to the player, before deciding which to keep.
