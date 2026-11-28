@@ -1,0 +1,46 @@
+/* Player feedback: turn banner, short messages, game-over card, draw warnings. */
+
+.board-col { display: flex; flex-direction: column; gap: 10px; }
+
+#turn { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 10px;
+  background: var(--panel); border: 2px solid #3d2b20; min-height: 58px; transition: border-color .2s, background .2s; }
+#turn .dot { width: 22px; height: 22px; border-radius: 50%; flex: none; border: 2px solid #00000055; }
+#turn .dot.c0 { background: var(--carnelian); } #turn .dot.c1 { background: var(--turquoise); }
+#turn .title { font-size: 17px; font-weight: 600; }
+#turn .sub { font-size: 13px; color: var(--muted); }
+#turn.you { border-color: var(--brass); background: #33241a; }
+#turn.model .title::after { content: ""; display: inline-block; width: 12px; height: 12px; margin-left: 8px;
+  border: 2px solid var(--muted); border-top-color: transparent; border-radius: 50%; vertical-align: -1px;
+  animation: spin .8s linear infinite; }
+#turn.over { border-color: var(--text); }
+#turn.error { border-color: #ff6b4a; }
+#turn button { width: auto; margin: 0 0 0 auto; padding: 6px 12px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+#toast { min-height: 22px; font-size: 14px; color: #ffd2c4; padding: 0 4px; }
+#toast:empty { visibility: hidden; }
+
+.board-wrap { position: relative; }
+#gameover { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  background: #1d1410cc; border-radius: 14px; }
+#gameover[hidden] { display: none; }
+#gameover .card { background: var(--panel); border: 2px solid var(--brass); border-radius: 12px; padding: 22px 26px;
+  max-width: 340px; text-align: center; box-shadow: 0 10px 30px #0008; }
+#gameover h2 { color: var(--text); font-size: 24px; margin: 0 0 6px; }
+#gameover p { margin: 4px 0; color: var(--muted); }
+#gameover .row { margin-top: 14px; }
+
+.hit { fill: transparent; cursor: pointer; }
+.bead.movable { cursor: pointer; }
+.bead.movable:hover { stroke: #fff9; stroke-width: 3; }
+.bead.idle { cursor: default; }
+.target { animation: appear .15s ease-out; }
+@keyframes appear { from { opacity: 0; } to { opacity: 1; } }
+.nope { animation: nope .3s; }
+@keyframes nope { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+
+.warn { color: #ffcf7a; }
+
+@media (prefers-reduced-motion: reduce) {
+  #turn.model .title::after, .target, .nope { animation: none; }
+}
