@@ -138,7 +138,12 @@ async function modelMove() {
     lastMove = legal;
     actions.push(r.action);
     let info = `Model v${r.model_version} · ${r.mode} · ${r.latency_ms} ms`;
-    if (r.shadow) info += ` · shadow v${r.shadow.version} ${r.shadow.agrees ? "agrees" : "disagrees"}`;
+    if (r.shadow) {
+      try {
+        const sh = await api("/api/shadow");
+        if (sh.moves) info += ` · shadow v${sh.shadow} agrees on ${Math.round(100 * sh.agreement)}% of ${sh.moves} moves`;
+      } catch (e) { /* the summary is optional */ }
+    }
     infoEl.textContent = info;
   } catch (e) {
     statusEl.textContent = `Error: ${e.message}`;
