@@ -120,6 +120,7 @@ stages:
     cmd: python -m barahai.rl.register
     deps:
       - src/barahai/rl/register.py
+      - src/barahai/rl/sprt.py
       - src/barahai/rl/evaluate.py
       - models/policy.onnx
       - data/puzzles.jsonl

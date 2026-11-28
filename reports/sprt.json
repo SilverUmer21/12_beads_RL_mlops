@@ -1,0 +1,32 @@
+{
+  "result": "accept",
+  "llr": 3.085,
+  "bounds": [
+    -2.251,
+    2.89
+  ],
+  "elo0": 0,
+  "elo1": 40,
+  "alpha": 0.05,
+  "beta": 0.1,
+  "max_pairs": 300,
+  "pairs": 92,
+  "games": 184,
+  "score": 0.5408,
+  "elo": 28.4,
+  "elo_low": 8.5,
+  "elo_high": 48.4,
+  "nelo": 71.9,
+  "los": 0.9975,
+  "pentanomial": [
+    0,
+    8,
+    61,
+    23,
+    0
+  ],
+  "seconds": 47.1,
+  "simulations": 100,
+  "candidate": "models:/barahai-policy/2",
+  "baseline": "models:/barahai-policy/1"
+}
