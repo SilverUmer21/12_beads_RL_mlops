@@ -1,56 +1,52 @@
-"""CI gate: fail if the champion's puzzle accuracy drops.
+"""Model quality gate for CI: re-check the served champion on the puzzle suite.
 
-Replays the puzzle suite with the DVC-tracked model (``models/policy.onnx``, the
-champion: get it with ``dvc pull``) and compares the accuracy with a baseline
-``eval.json``. Exits with status 1 if accuracy < baseline - tolerance.
+CI pulls the serving bundle (``models/serve``) and the puzzle suite with DVC,
+then this script:
 
-The baseline is the ``puzzle_accuracy`` recorded by the evaluate stage. CI uses
-the base branch's ``reports/eval.json`` on pull requests (a new model must not be
-worse) and the current one on pushes (code changes must not break the champion).
-The tolerance (``gate.puzzle_tolerance`` in params.yaml) absorbs float
-differences between machines; one puzzle is about 0.0034.
+1. checks that the champion in the bundle is the version the registry stage
+   recorded in ``reports/registry.json`` (no stale or swapped model), and
+2. re-measures its puzzle accuracy and fails if it is below
+   ``gate.min_puzzle_accuracy`` or more than ``gate.max_drop`` below the
+   accuracy recorded at registration (the result must reproduce).
 
-    python -m barahai.rl.gate [--baseline reports/eval.json] [--tolerance 0.01]
+    python -m barahai.rl.gate
 """
 
 from __future__ import annotations
 
-import argparse
-import os
+import json
 import sys
 from pathlib import Path
 
+from ..inference import OnnxAgent
 from ..mlops import load_params, read_json
-from .evaluate import MODEL, PUZZLES, puzzle_accuracy
-from .policy import OnnxAgent
+from .evaluate import puzzle_accuracy
+
+BUNDLE = Path("models/serve")
 
 
-def passes(accuracy: float, baseline: float, tolerance: float) -> bool:
-    return accuracy >= baseline - tolerance - 1e-9
+def main() -> int:
+    params = load_params()["gate"]
+    manifest = json.loads((BUNDLE / "manifest.json").read_text(encoding="utf-8"))
+    registry = read_json("reports/registry.json")
+    champion = manifest["champion"]
+    registered = str(registry["serving"]["champion"]["version"])
+    recorded = float(registry["candidate_gate"]["puzzle_accuracy"]) if registry["alias"] == "champion" else None
 
-
-def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--baseline", default="reports/eval.json", help="eval.json holding the baseline puzzle_accuracy")
-    ap.add_argument("--tolerance", type=float, default=None, help="default: gate.puzzle_tolerance in params.yaml")
-    ap.add_argument("--model", default=str(MODEL))
-    ap.add_argument("--puzzles", default=str(PUZZLES))
-    args = ap.parse_args(argv)
-
-    tol = args.tolerance if args.tolerance is not None else load_params()["gate"]["puzzle_tolerance"]
-    baseline = read_json(args.baseline)["puzzle_accuracy"]
-    acc, n = puzzle_accuracy(OnnxAgent(args.model), Path(args.puzzles))
-    ok = passes(acc, baseline, tol)
-
-    report = (
-        f"Puzzle gate {'PASSED' if ok else 'FAILED'}: accuracy {acc:.4f} on {n} puzzles, "
-        f"baseline {baseline:.4f} ({args.baseline}), tolerance {tol}"
-    )
-    print(report)
-    if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
-        with open(summary, "a", encoding="utf-8") as f:
-            f.write(report + "\n")
-    return 0 if ok else 1
+    acc, n = puzzle_accuracy(OnnxAgent(str(BUNDLE / champion["file"])))
+    print(f"champion v{champion['version']}: puzzle accuracy {acc:.4f} on {n} puzzles")
+    failures = []
+    if str(champion["version"]) != registered:
+        failures.append(f"bundle champion v{champion['version']} != registered v{registered}")
+    if acc < params["min_puzzle_accuracy"]:
+        failures.append(f"puzzle accuracy {acc:.4f} < minimum {params['min_puzzle_accuracy']}")
+    if recorded is not None and acc < recorded - params["max_drop"]:
+        failures.append(f"puzzle accuracy {acc:.4f} dropped from recorded {recorded:.4f}")
+    for f in failures:
+        print("GATE FAILED:", f)
+    if not failures:
+        print("gate passed")
+    return 1 if failures else 0
 
 
 if __name__ == "__main__":
