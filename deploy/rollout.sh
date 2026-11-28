@@ -25,6 +25,11 @@ GRAFANA_ADMIN_PASSWORD=$(cat /opt/barahai/grafana-password)
 EOF
 
 docker compose --profile monitoring pull --quiet
-docker compose --profile monitoring up -d --wait --remove-orphans
+if ! docker compose --profile monitoring up -d --wait --remove-orphans; then
+  echo "--- a container failed to start; recent logs:"
+  docker compose --profile monitoring ps -a
+  docker compose --profile monitoring logs --tail 60 api caddy
+  exit 1
+fi
 docker image prune -af --filter "until=72h" > /dev/null
 docker compose ps
