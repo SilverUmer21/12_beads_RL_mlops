@@ -9,6 +9,8 @@ const evalFill = document.getElementById("eval-fill");
 const COLOURS = ["carnelian", "turquoise"];
 
 let actions = [], state = null, selected = null, busy = false, recorded = false, lastMove = null;
+let replay = null; // {game, step} while replaying a recorded game
+let gen = 0;       // bumped by every new game or replay, so stale async results are dropped
 
 const rc = sq => [Math.floor(sq / 5), sq % 5];
 const xy = sq => { const [r, c] = rc(sq); return [c * STEP, r * STEP]; };
@@ -53,7 +55,7 @@ function render() {
     el("line", { x1, y1, x2, y2, class: "last" });
   }
   const human = COLOURS.indexOf(document.getElementById("colour").value);
-  const myTurn = state && !state.result && COLOURS.indexOf(state.turn) === human && !busy;
+  const myTurn = !replay && state && !state.result && COLOURS.indexOf(state.turn) === human && !busy;
   const movable = new Set(myTurn ? state.legal.map(m => m.src) : []);
   state.board.forEach((p, sq) => {
     if (p < 0) return;
@@ -78,9 +80,12 @@ function render() {
 }
 
 async function refresh() {
-  state = await api("/api/state", { actions });
-  if (state.chain < 0) selected = null; else selected = state.chain;
+  const g = gen;
+  const s = await api("/api/state", { actions });
   const analysis = await api("/api/analyse", { actions });
+  if (g !== gen) return;
+  state = s;
+  if (state.chain < 0) selected = null; else selected = state.chain;
   evalFill.style.height = `${50 + 50 * analysis.carnelian_value}%`;
   const human = COLOURS.indexOf(document.getElementById("colour").value);
   if (state.result) {
@@ -89,7 +94,9 @@ async function refresh() {
       (COLOURS.indexOf(w) === human ? `You win (${state.result.reason})!` : `The model wins (${state.result.reason}).`);
     if (!recorded) {
       recorded = true;
-      api("/api/games", { actions, human_colour: COLOURS[human], mode: document.getElementById("mode").value }).catch(() => {});
+      api("/api/games", { actions, human_colour: COLOURS[human], mode: document.getElementById("mode").value })
+        .then(r => { if (g === gen) statusEl.textContent += ` Saved as game #${r.id}: replay it above.`; })
+        .catch(() => {});
     }
   } else if (COLOURS.indexOf(state.turn) === human) {
     statusEl.textContent = state.chain >= 0 ? "Keep jumping with the same bead." :
@@ -109,9 +116,11 @@ async function play(m) {
 }
 
 async function modelMove() {
+  const g = gen;
   busy = true;
   try {
     const r = await api("/api/move", { actions, mode: document.getElementById("mode").value, simulations: 150 });
+    if (g !== gen) return;
     const legal = state.legal.find(m => m.action === r.action);
     lastMove = legal;
     actions.push(r.action);
@@ -128,13 +137,82 @@ async function modelMove() {
 }
 
 async function newGame() {
-  actions = []; selected = null; recorded = false; lastMove = null;
+  gen++;
+  endReplayControls();
+  actions = []; selected = null; recorded = false; lastMove = null; busy = false;
   try {
     const m = await api("/api/model");
     infoEl.textContent = `Champion v${m.champion.version}` + (m.shadow ? ` · v${m.shadow.version} running in shadow mode` : "");
   } catch (e) { infoEl.textContent = ""; }
   await refresh();
 }
+
+// --- replay ------------------------------------------------------------------
+
+const replayControls = document.getElementById("replay-controls");
+const prevBtn = document.getElementById("replay-prev"), nextBtn = document.getElementById("replay-next");
+
+function endReplayControls() {
+  replay = null;
+  replayControls.hidden = true;
+}
+
+async function showReplayStep() {
+  const g = gen;
+  const { game, step } = replay;
+  const shown = game.actions.slice(0, step);
+  const [s, analysis] = await Promise.all([api("/api/state", { actions: shown }), api("/api/analyse", { actions: shown })]);
+  if (g !== gen) return;
+  state = s; actions = shown; selected = null;
+  lastMove = step > 0 ? game.moves[step - 1] : null;
+  evalFill.style.height = `${50 + 50 * analysis.carnelian_value}%`;
+  const total = game.actions.length;
+  let text = `Replay of game #${game.id} (model v${game.model_version}, human played ${game.human_colour}): ` +
+    `action ${step} of ${total}.`;
+  if (step === total) text += game.winner ? ` ${game.winner} wins (${game.reason}).` : ` Draw (${game.reason}).`;
+  statusEl.textContent = text;
+  prevBtn.disabled = step === 0;
+  nextBtn.disabled = step === total;
+  render();
+}
+
+async function startReplay(id) {
+  gen++;
+  busy = false;
+  let game;
+  try {
+    game = await api(`/api/games/${id}`);
+  } catch (e) {
+    statusEl.textContent = `Could not load game #${id}: ${e.message}`;
+    return;
+  }
+  replay = { game, step: 0 };
+  replayControls.hidden = false;
+  infoEl.textContent = `Replaying game #${game.id}. Use ◀ ▶ or the arrow keys.`;
+  await showReplayStep();
+}
+
+function stepReplay(delta) {
+  if (!replay) return;
+  const step = Math.min(Math.max(replay.step + delta, 0), replay.game.actions.length);
+  if (step === replay.step) return;
+  replay.step = step;
+  showReplayStep().catch(e => { statusEl.textContent = `Error: ${e.message}`; });
+}
+
+document.getElementById("replay-load").addEventListener("submit", e => {
+  e.preventDefault();
+  const id = parseInt(document.getElementById("replay-id").value, 10);
+  if (id > 0) startReplay(id);
+});
+prevBtn.addEventListener("click", () => stepReplay(-1));
+nextBtn.addEventListener("click", () => stepReplay(1));
+document.getElementById("replay-exit").addEventListener("click", () => newGame().catch(e => { statusEl.textContent = `Error: ${e.message}`; }));
+document.addEventListener("keydown", e => {
+  if (!replay || e.target.tagName === "INPUT") return;
+  if (e.key === "ArrowLeft") stepReplay(-1);
+  if (e.key === "ArrowRight") stepReplay(1);
+});
 
 document.getElementById("new").addEventListener("click", newGame);
 newGame().catch(e => { statusEl.textContent = `Error: ${e.message}`; });

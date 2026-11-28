@@ -8,6 +8,7 @@ server simple, lets it run several workers, and means a restart loses nothing.
 * ``POST /api/move``     the model's move (policy only, or network-guided search)
 * ``POST /api/analyse``  evaluation bar value and the model's top moves
 * ``POST /api/games``    record a finished game (validated by replaying it)
+* ``GET  /api/games/{id}`` a recorded game, move by move (for the replay viewer)
 * ``GET  /api/model``    which model versions are loaded
 * ``GET  /api/health``   liveness and readiness
 * ``GET  /metrics``      Prometheus metrics
@@ -289,6 +290,25 @@ def record_game(game: GameRecordIn) -> dict:
              None if w is None else COLOURS[w], s.result.reason, s.turn_no, json.dumps(game.actions)),
         )
     return {"id": cur.lastrowid, "result": result, "model_version": version}
+
+
+@app.get("/api/games/{game_id}")
+def get_game(game_id: int) -> dict:
+    """A recorded game, with every move described so a client can replay it step by step."""
+    with sqlite3.connect(DB_PATH) as db:
+        db.row_factory = sqlite3.Row
+        row = db.execute("SELECT * FROM games WHERE id = ?", (game_id,)).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail=f"no game with id {game_id}")
+    game = dict(row)
+    game["actions"] = json.loads(game["actions"])
+    s, moves = GameState.new(), []
+    for a in game["actions"]:
+        m = s.describe(a)
+        moves.append({"action": a, "player": COLOURS[s.turn], "src": m.src, "dst": m.dst, "captured": m.captured})
+        s = s.apply(a)
+    game["moves"] = moves
+    return game
 
 
 @app.get("/api/stats")

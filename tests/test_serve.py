@@ -92,3 +92,29 @@ def test_shadow_report_reads_live_metrics(client):
     text = report.build_report(client.get("/metrics").text, client.get("/api/stats").json())
     assert "| champion | vtest-1 | policy |" in text and "%** agreement" in text
     assert "| shadow | policy |" in text
+
+
+def _play_policy_game(client):
+    actions, s = [], GameState.new()
+    while not s.is_terminal:
+        a = client.post("/api/move", json={"actions": actions, "mode": "policy"}).json()["action"]
+        actions.append(a)
+        s = s.apply(a)
+    return actions
+
+
+def test_recorded_game_can_be_replayed(client):
+    actions = _play_policy_game(client)
+    game_id = client.post("/api/games", json={"actions": actions, "human_colour": "carnelian"}).json()["id"]
+    game = client.get(f"/api/games/{game_id}").json()
+    assert game["id"] == game_id and game["actions"] == actions and game["human_colour"] == "carnelian"
+    assert [m["action"] for m in game["moves"]] == actions
+    # Each described move starts from the square the replayed state says it does.
+    s = GameState.new()
+    for m in game["moves"]:
+        d = s.describe(m["action"])
+        assert (m["src"], m["dst"], m["captured"]) == (d.src, d.dst, d.captured)
+        assert m["player"] == ("carnelian", "turquoise")[s.turn]
+        s = s.apply(m["action"])
+    assert game["winner"] == (None if s.result.winner is None else ("carnelian", "turquoise")[s.result.winner])
+    assert client.get("/api/games/999999").status_code == 404
