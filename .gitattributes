@@ -1,0 +1,7 @@
+# Keep LF line endings on every platform. DVC fingerprints files byte by byte,
+# so a CRLF conversion on checkout would make unchanged code look modified and
+# re-run pipeline stages.
+* text=auto eol=lf
+*.png binary
+*.onnx binary
+*.npz binary

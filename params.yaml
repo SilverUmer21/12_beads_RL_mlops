@@ -79,8 +79,16 @@ evaluate:
 
 register:
   model_name: barahai-policy
-  gate_opponent: alphabeta-d3
-  min_improvement: 0.02   # new version must beat the champion's gate score by this
+  gate_opponent: alphabeta-d3   # reported score for the candidate (tags, CI gate)
+  sprt:              # promotion test: candidate vs champion, head to head (see rl/sprt.py)
+    elo0: 0          # H0: no stronger (normalized Elo)
+    elo1: 40         # H1: at least 40 nElo stronger (about +25 Elo at our draw rate)
+    alpha: 0.05      # chance of promoting a model that is not stronger
+    beta: 0.10       # chance of missing a model that is elo1 stronger
+    max_pairs: 300   # at most 600 games; no decision means the champion stays
+    check_every: 4   # pairs between LLR checks
+    opening_plies: [4, 8]
+    workers: 8
 
 gate:                # CI check of the served champion (python -m barahai.rl.gate)
   min_puzzle_accuracy: 0.70

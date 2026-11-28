@@ -61,6 +61,13 @@ function render() {
     const b = el("circle", { cx: x, cy: y, r: 30, class: `bead c${p}` + (sq === selected ? " selected" : "") });
     if (movable.has(sq)) b.addEventListener("click", () => { selected = sq; render(); });
   });
+  // When a capture is mandatory, ring every bead that can capture so the player can find it.
+  if (myTurn && selected === null) {
+    for (const sq of new Set(state.legal.filter(m => m.captured !== null).map(m => m.src))) {
+      const [x, y] = xy(sq);
+      el("circle", { cx: x, cy: y, r: 38, class: "must" });
+    }
+  }
   if (myTurn && selected !== null) {
     for (const m of state.legal.filter(m => m.src === selected)) {
       const [x, y] = xy(m.dst);

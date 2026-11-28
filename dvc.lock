@@ -5,20 +5,20 @@ stages:
     deps:
     - path: src/barahai/agents/alphabeta.py
       hash: md5
-      md5: c8b8dceb8f7f0607ccaa7c6125fc471e
-      size: 7453
+      md5: cc24f294ace7b40721e6d942cc65624e
+      size: 7250
     - path: src/barahai/agents/base.py
       hash: md5
-      md5: d3e85fac232db4edafd27d6c5826dc25
-      size: 853
+      md5: 2bc5a5a0b34531e2eb18001e92b475c0
+      size: 821
     - path: src/barahai/data/generate.py
       hash: md5
       md5: 8c7645fa9289e460444933636168298b
       size: 3315
     - path: src/barahai/engine
       hash: md5
-      md5: 704432278349efdc25de8d916f45f227.dir
-      size: 24327
+      md5: 4d5d1b8c2287bf94113846c0a1fd2ce0.dir
+      size: 23618
       nfiles: 5
     params:
       params.yaml:
@@ -38,8 +38,8 @@ stages:
       size: 4033984
     - path: reports/generate.json
       hash: md5
-      md5: c90de92d3d9cef349de729f7f9f8b44b
-      size: 193
+      md5: a3880ec281787c07e35acb0a7a1c02e4
+      size: 184
   preprocess:
     cmd: python -m barahai.data.preprocess
     deps:
@@ -53,8 +53,8 @@ stages:
       size: 3502
     - path: src/barahai/rl/features.py
       hash: md5
-      md5: ad76acacc43cc5e54b5ad4277b3b2586
-      size: 4518
+      md5: dcc57b4a1dd3815ca2e7fd7257555800
+      size: 4401
     params:
       params.yaml:
         preprocess:
@@ -68,8 +68,8 @@ stages:
       nfiles: 2
     - path: reports/preprocess.json
       hash: md5
-      md5: 20dc0d4fc8a0383810cbd1791691b69e
-      size: 197
+      md5: 67517d4c195c2bc210e2100d2aaa8bf6
+      size: 189
   puzzles:
     cmd: python -m barahai.data.puzzles
     deps:
@@ -98,8 +98,8 @@ stages:
       size: 42317
     - path: reports/puzzles.json
       hash: md5
-      md5: ed9b9d2e9d3df556b5a8176f5e13fd43
-      size: 118
+      md5: bf2d20a7be395f2e317a76001e82efb9
+      size: 112
   pretrain:
     cmd: python -m barahai.rl.pretrain
     deps:
@@ -110,8 +110,8 @@ stages:
       nfiles: 2
     - path: src/barahai/rl/features.py
       hash: md5
-      md5: ad76acacc43cc5e54b5ad4277b3b2586
-      size: 4518
+      md5: dcc57b4a1dd3815ca2e7fd7257555800
+      size: 4401
     - path: src/barahai/rl/policy.py
       hash: md5
       md5: 20967a60c20e11c669994bcc99b6b223
@@ -156,8 +156,8 @@ stages:
       size: 3803637
     - path: reports/pretrain.json
       hash: md5
-      md5: ea1d637d2b94aa8382b43e065f26afce
-      size: 185
+      md5: 2c63f9a901e68ed73be4a5375dd48b2c
+      size: 178
   train:
     cmd: python -m barahai.rl.train
     deps:
@@ -175,8 +175,8 @@ stages:
       size: 5987
     - path: src/barahai/rl/features.py
       hash: md5
-      md5: ad76acacc43cc5e54b5ad4277b3b2586
-      size: 4518
+      md5: dcc57b4a1dd3815ca2e7fd7257555800
+      size: 4401
     - path: src/barahai/rl/policy.py
       hash: md5
       md5: 20967a60c20e11c669994bcc99b6b223
@@ -237,8 +237,8 @@ stages:
       size: 19000498
     - path: reports/train.json
       hash: md5
-      md5: a3983c05d1f2463b9cdb6301ba82a055
-      size: 298
+      md5: 0f514d1e55e496ddfbc9e12d619f1175
+      size: 289
   evaluate:
     cmd: python -m barahai.rl.evaluate
     deps:
@@ -277,8 +277,8 @@ stages:
     outs:
     - path: reports/eval.json
       hash: md5
-      md5: 99c5994b57085d29ef37430b0c281679
-      size: 1932
+      md5: 12ee45f5ea59265b67f9f1091803e180
+      size: 1844
   register:
     cmd: python -m barahai.rl.register
     deps:
@@ -292,16 +292,20 @@ stages:
       size: 3800597
     - path: reports/eval.json
       hash: md5
-      md5: 99c5994b57085d29ef37430b0c281679
-      size: 1932
+      md5: 12ee45f5ea59265b67f9f1091803e180
+      size: 1844
     - path: src/barahai/rl/evaluate.py
       hash: md5
       md5: 65232fb6e363fd300434feb608448fc7
       size: 6308
     - path: src/barahai/rl/register.py
       hash: md5
-      md5: d089e6dbabedda379823a802fa044607
-      size: 6200
+      md5: b477bbc6b46a54ac1e049d3f438ca170
+      size: 7520
+    - path: src/barahai/rl/sprt.py
+      hash: md5
+      md5: fd01184d9e50c14a59894d8771f3bed6
+      size: 9767
     params:
       params.yaml:
         evaluate:
@@ -320,7 +324,17 @@ stages:
         register:
           model_name: barahai-policy
           gate_opponent: alphabeta-d3
-          min_improvement: 0.02
+          sprt:
+            elo0: 0
+            elo1: 40
+            alpha: 0.05
+            beta: 0.1
+            max_pairs: 300
+            check_every: 4
+            opening_plies:
+            - 4
+            - 8
+            workers: 8
         seed: 42
     outs:
     - path: models/serve
@@ -330,8 +344,8 @@ stages:
       nfiles: 3
     - path: reports/registry.json
       hash: md5
-      md5: daaea2c57b260529c322c245f1e75dc3
-      size: 751
+      md5: 80d59a4e41e9b1c1d6be3a7c497ecb66
+      size: 722
   relabel:
     cmd: python -m barahai.data.relabel
     deps:
@@ -345,12 +359,12 @@ stages:
       size: 3651
     - path: src/barahai/data/relabel.py
       hash: md5
-      md5: 7cbfabc287306861266d207d82f11306
-      size: 5192
+      md5: 4db78d07fd14629ea593823774eadee4
+      size: 5311
     - path: src/barahai/rl/features.py
       hash: md5
-      md5: ad76acacc43cc5e54b5ad4277b3b2586
-      size: 4518
+      md5: dcc57b4a1dd3815ca2e7fd7257555800
+      size: 4401
     params:
       params.yaml:
         preprocess.val_fraction: 0.1
@@ -371,5 +385,5 @@ stages:
       nfiles: 2
     - path: reports/relabel.json
       hash: md5
-      md5: 92d5de22d279900e9dd5ad1a2b8bc7ab
-      size: 164
+      md5: d735220e9b20ef0bafb07a503d638c2e
+      size: 157
