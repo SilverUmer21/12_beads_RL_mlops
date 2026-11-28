@@ -36,6 +36,30 @@ jobs:
       - name: Check the DVC pipeline definition
         run: dvc dag
 
+  benchmark:
+    name: Engine speed benchmark
+    # Fails if the rules engine is more than 10% slower than on main. Both are measured
+    # here, on the same machine, so the result does not depend on the CI machine's speed.
+    # The engine is pure Python, so nothing needs installing.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Check out main for the baseline
+        run: |
+          git fetch --depth=1 origin main
+          git worktree add "$RUNNER_TEMP/base" FETCH_HEAD
+
+      - name: Measure main
+        run: python scripts/benchmark.py --src "$RUNNER_TEMP/base/src" --save "$RUNNER_TEMP/base.json"
+
+      - name: Measure this commit and compare
+        run: python scripts/benchmark.py --src src --baseline "$RUNNER_TEMP/base.json" --min-ratio 0.9
+
   model-gate:
     name: Model gate (puzzle suite)
     needs: test

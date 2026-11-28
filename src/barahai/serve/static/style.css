@@ -7,7 +7,7 @@ h1 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: .5px; }
 h1 span { color: var(--muted); font-weight: 400; font-size: 15px; }
 h2 { margin: 0 0 6px; font-size: 14px; color: var(--muted); font-weight: 500; }
 a { color: var(--brass); }
-main { display: flex; gap: 24px; padding: 0 24px; flex-wrap: wrap; justify-content: center; }
+main { display: flex; gap: 24px; padding: 0 24px; flex-wrap: wrap; justify-content: center; align-items: flex-start; }
 .board-wrap { display: flex; gap: 12px; align-items: stretch; }
 #board { width: min(560px, 82vw); height: auto; background: var(--wood); border-radius: 14px; }
 .evalbar { width: 14px; background: var(--turquoise); border-radius: 7px; overflow: hidden; display: flex; flex-direction: column-reverse; }
@@ -18,6 +18,19 @@ aside { width: 300px; display: flex; flex-direction: column; gap: 12px; }
 select, button { width: 100%; margin-top: 4px; padding: 7px 8px; background: #1d1410; color: var(--text); border: 1px solid #5a4330; border-radius: 6px; font: inherit; }
 button { background: var(--brass); color: #1d1410; border: none; font-weight: 600; cursor: pointer; }
 .small { font-size: 13px; color: var(--muted); }
+.row { display: flex; gap: 8px; align-items: center; }
+.row + .row { margin-top: 8px; }
+.row > * { margin-top: 0; }
+.row[hidden] { display: none; }
+input { width: 100%; padding: 7px 8px; background: #1d1410; color: var(--text); border: 1px solid #5a4330; border-radius: 6px; font: inherit; }
+button.secondary { background: transparent; color: var(--text); border: 1px solid #5a4330; }
+button:disabled { opacity: .45; cursor: default; }
+input:invalid { border-color: #ff6b4a; }
+#leaderboard { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+#leaderboard th { color: var(--muted); font-weight: 500; text-align: right; padding: 2px 4px; }
+#leaderboard td { text-align: right; padding: 3px 4px; border-top: 1px solid #3d2b20; }
+#leaderboard th:first-child, #leaderboard td:first-child { text-align: left; overflow-wrap: anywhere; }
+#leaderboard .empty { text-align: left; color: var(--muted); }
 #history { margin: 0; padding-left: 22px; max-height: 260px; overflow-y: auto; font-family: ui-monospace, monospace; font-size: 13px; }
 footer { color: var(--muted); font-size: 13px; text-align: center; padding: 16px; }
 .line { stroke: var(--brass); stroke-width: 3; }
