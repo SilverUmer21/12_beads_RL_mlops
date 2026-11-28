@@ -47,7 +47,9 @@ def write_bundle(champion: tuple[str, Path], shadow: tuple[str, Path] | None, na
             manifest[role] = None
             continue
         version, path = entry
-        shutil.copyfile(path, SERVE / f"{role}.onnx")
+        # Re-save as one self-contained file: MLflow may keep the weights in a separate
+        # ".data" file next to the model, which a plain file copy would leave behind.
+        onnx.save(onnx.load(str(path)), str(SERVE / f"{role}.onnx"), save_as_external_data=False)
         manifest[role] = {"version": version, "file": f"{role}.onnx"}
     (SERVE / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
 
@@ -80,7 +82,8 @@ def main() -> None:
     champion = gate_metrics(champ_path, ev_params, params["seed"], r["gate_opponent"]) if champ_path else None
 
     with mlflow.start_run(run_id=train["mlflow_run_id"]):
-        info = mlflow.onnx.log_model(onnx.load(str(MODEL)), name="model", registered_model_name=r["model_name"])
+        info = mlflow.onnx.log_model(onnx.load(str(MODEL)), name="model", registered_model_name=r["model_name"],
+                                     save_as_external_data=False)
         mlflow.log_metrics({f"gate_candidate_{k}": v for k, v in candidate.items()})
         if champion:
             mlflow.log_metrics({f"gate_champion_{k}": v for k, v in champion.items()})

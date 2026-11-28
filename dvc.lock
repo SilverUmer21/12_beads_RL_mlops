@@ -300,8 +300,8 @@ stages:
       size: 6308
     - path: src/barahai/rl/register.py
       hash: md5
-      md5: e60d7bc60c7ddac773e39bd9e2efc22f
-      size: 5916
+      md5: d089e6dbabedda379823a802fa044607
+      size: 6200
     params:
       params.yaml:
         evaluate:
@@ -325,8 +325,8 @@ stages:
     outs:
     - path: models/serve
       hash: md5
-      md5: 97c66c294a86c5417c98bfc49804f53d.dir
-      size: 3802949
+      md5: 31d2742b8ca286233e90c7c9ca359aea.dir
+      size: 4381082
       nfiles: 3
     - path: reports/registry.json
       hash: md5
