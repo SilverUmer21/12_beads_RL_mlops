@@ -7,7 +7,7 @@ h1 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: .5px; }
 h1 span { color: var(--muted); font-weight: 400; font-size: 15px; }
 h2 { margin: 0 0 6px; font-size: 14px; color: var(--muted); font-weight: 500; }
 a { color: var(--brass); }
-main { display: flex; gap: 24px; padding: 0 24px; flex-wrap: wrap; justify-content: center; }
+main { display: flex; gap: 24px; padding: 0 24px; flex-wrap: wrap; justify-content: center; align-items: flex-start; }
 .board-wrap { display: flex; gap: 12px; align-items: stretch; }
 #board { width: min(560px, 82vw); height: auto; background: var(--wood); border-radius: 14px; }
 .evalbar { width: 14px; background: var(--turquoise); border-radius: 7px; overflow: hidden; display: flex; flex-direction: column-reverse; }
