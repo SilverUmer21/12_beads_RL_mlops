@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>BarahAI · Barah Goti</title>
 <link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/ux.css">
 </head>
 <body>
 <header>
@@ -12,12 +13,30 @@
   <nav><a href="/docs">API docs</a> · <a href="https://github.com/SilverUmer21/12_beads_RL_mlops">GitHub</a></nav>
 </header>
 <main>
-  <section class="board-wrap">
-    <div class="evalbar" title="Model's evaluation: carnelian (bottom) vs turquoise (top)">
-      <div id="eval-fill"></div>
+  <div class="board-col">
+    <div id="turn" role="status" aria-live="polite">
+      <span class="dot" aria-hidden="true"></span>
+      <div><div class="title">Loading…</div><div class="sub"></div></div>
     </div>
-    <svg id="board" viewBox="-60 -60 520 520" aria-label="Game board"></svg>
-  </section>
+    <section class="board-wrap">
+      <div class="evalbar" title="Model's evaluation: carnelian (bottom) vs turquoise (top)">
+        <div id="eval-fill"></div>
+      </div>
+      <svg id="board" viewBox="-60 -60 520 520" aria-label="Game board"></svg>
+      <div id="gameover" hidden>
+        <div class="card" role="dialog" aria-labelledby="go-title">
+          <h2 id="go-title"></h2>
+          <p id="go-reason"></p>
+          <p id="go-stats"></p>
+          <div class="row">
+            <button id="go-new" type="button">New game</button>
+            <button id="go-close" type="button" class="secondary">See the board</button>
+          </div>
+        </div>
+      </div>
+    </section>
+    <div id="toast" role="alert" aria-live="assertive"></div>
+  </div>
   <aside>
     <div class="panel">
       <label>You play
@@ -43,7 +62,6 @@
         <button id="replay-exit" type="button" class="secondary">Exit</button>
       </div>
     </div>
-    <div class="panel" id="status">Loading…</div>
     <div class="panel small" id="info"></div>
     <div class="panel"><h2>Moves</h2><ol id="history"></ol></div>
     <div class="panel">
@@ -55,7 +73,7 @@
     </div>
   </aside>
 </main>
-<footer>Click one of your beads, then a highlighted point. Captures are mandatory (a pulsing ring marks the beads that can capture), and a jumping bead keeps jumping while it can.</footer>
+<footer>Click one of your beads, then a highlighted point (Esc to cancel). Captures are mandatory (a pulsing ring marks the beads that can capture), and a jumping bead keeps jumping while it can.</footer>
 <script src="/static/app.js"></script>
 </body>
 </html>
