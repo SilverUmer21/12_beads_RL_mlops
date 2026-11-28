@@ -1,0 +1,41 @@
+# Shadow deployment report
+
+How the champion (v2) and the shadow model (v1) compare on real games played on the live site.
+
+## What shadow deployment is
+
+The server loads two models. The **champion** answers every `POST /api/move`; its move is the
+one played. The **shadow** model (here the previous champion, v1) scores the same position on
+every request, silently: its move is never shown to the player. The server records whether the
+shadow picked the same move (`barahai_shadow_agreement_total`) and how long each model took
+(`barahai_inference_seconds`, by role). So a new model can be compared with the old one on real
+traffic, with no risk to the player, before deciding which to keep.
+
+## How the numbers were collected
+
+1. Play at least 20 games on the live site: both colours, both model modes
+   ("With search" and "Network only"). Finished games are recorded through `POST /api/games`.
+2. Collect the numbers (do this before the next deploy: counters restart with the server):
+
+   ```bash
+   .venv\Scripts\python scripts\shadow_report.py https://<site>
+   ```
+
+   and paste its output into the Results section below.
+3. Take a screenshot of the Grafana dashboard (`/grafana`) and save it as
+   `docs/shadow-grafana.png`.
+
+## Results
+
+To fill in from `scripts/shadow_report.py` after the games are played.
+
+![Grafana dashboard during the games](shadow-grafana.png)
+
+## Conclusion
+
+To write once the numbers are in: keep v2 as champion or not, and why. Points to cover:
+
+* **Agreement rate.** High agreement means v2 mostly plays like v1; where they disagree,
+  the game results tell which choice was better.
+* **Game results.** Human wins, model wins and draws per version.
+* **Latency.** Whether v2 (a larger network) is still fast enough per move.

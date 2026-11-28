@@ -1,6 +1,7 @@
 """Tests for the FastAPI inference server, using small untrained models."""
 
 import importlib
+import importlib.util
 import subprocess
 import sys
 from pathlib import Path
@@ -74,3 +75,20 @@ def test_analyse_and_web_page(client):
     assert -1 <= r["carnelian_value"] <= 1 and len(r["top_moves"]) == 3
     assert "Barah Goti" in client.get("/").text
     assert client.get("/static/app.js").status_code == 200
+
+
+def _script(name):
+    spec = importlib.util.spec_from_file_location(name, ROOT / "scripts" / f"{name}.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_shadow_report_reads_live_metrics(client):
+    report = _script("shadow_report")
+    assert report.quantile([(0.1, 50), (0.2, 100), (float("inf"), 100)], 0.5) == 0.1
+    assert report.quantile([(0.1, 0), (float("inf"), 0)], 0.5) is None
+    client.post("/api/move", json={"actions": [], "mode": "policy"})
+    text = report.build_report(client.get("/metrics").text, client.get("/api/stats").json())
+    assert "| champion | vtest-1 | policy |" in text and "%** agreement" in text
+    assert "| shadow | policy |" in text
