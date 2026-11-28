@@ -118,3 +118,37 @@ def test_recorded_game_can_be_replayed(client):
         s = s.apply(m["action"])
     assert game["winner"] == (None if s.result.winner is None else ("carnelian", "turquoise")[s.result.winner])
     assert client.get("/api/games/999999").status_code == 404
+
+
+def test_leaderboard_counts_named_players(client):
+    actions = _play_policy_game(client)
+    bad = client.post("/api/games", json={"actions": actions, "human_colour": "carnelian", "player": "<b>x</b>"})
+    assert bad.status_code == 422
+    assert client.post("/api/games", json={"actions": actions, "human_colour": "carnelian",
+                                           "player": "x" * 21}).status_code == 422
+    for colour in ("carnelian", "turquoise"):
+        r = client.post("/api/games", json={"actions": actions, "human_colour": colour, "player": "Ayesha7"})
+        assert r.status_code == 201
+    board = client.get("/api/leaderboard").json()
+    row = next(r for r in board if r["player"] == "Ayesha7")
+    # The same game recorded once from each side: one win and one loss, or two draws.
+    assert row["model_version"] == "test-1" and row["games"] == 2
+    assert row["wins"] == row["losses"] and row["wins"] + row["draws"] + row["losses"] == 2
+    assert row["score"] == 0.5
+    assert all(r["player"] for r in board)  # games without a name are not listed
+
+
+def test_old_database_gets_the_player_column(tmp_path):
+    import sqlite3
+
+    from barahai.serve.app import init_db
+
+    db = tmp_path / "old.db"
+    with sqlite3.connect(db) as c:
+        c.execute("CREATE TABLE games (id INTEGER PRIMARY KEY, played_at REAL, model_version TEXT, human_colour TEXT,"
+                  " mode TEXT, winner TEXT, reason TEXT, turns INTEGER, actions TEXT)")
+        c.execute("INSERT INTO games (model_version, actions) VALUES ('1', '[]')")
+    init_db(db)
+    init_db(db)  # running it again is harmless
+    with sqlite3.connect(db) as c:
+        assert c.execute("SELECT player, actions FROM games").fetchall() == [(None, "[]")]

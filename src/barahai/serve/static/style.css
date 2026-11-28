@@ -25,6 +25,12 @@ button { background: var(--brass); color: #1d1410; border: none; font-weight: 60
 input { width: 100%; padding: 7px 8px; background: #1d1410; color: var(--text); border: 1px solid #5a4330; border-radius: 6px; font: inherit; }
 button.secondary { background: transparent; color: var(--text); border: 1px solid #5a4330; }
 button:disabled { opacity: .45; cursor: default; }
+input:invalid { border-color: #ff6b4a; }
+#leaderboard { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+#leaderboard th { color: var(--muted); font-weight: 500; text-align: right; padding: 2px 4px; }
+#leaderboard td { text-align: right; padding: 3px 4px; border-top: 1px solid #3d2b20; }
+#leaderboard th:first-child, #leaderboard td:first-child { text-align: left; overflow-wrap: anywhere; }
+#leaderboard .empty { text-align: left; color: var(--muted); }
 #history { margin: 0; padding-left: 22px; max-height: 260px; overflow-y: auto; font-family: ui-monospace, monospace; font-size: 13px; }
 footer { color: var(--muted); font-size: 13px; text-align: center; padding: 16px; }
 .line { stroke: var(--brass); stroke-width: 3; }

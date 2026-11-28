@@ -26,6 +26,9 @@
       <label>Model
         <select id="mode"><option value="search">With search (stronger)</option><option value="policy">Network only (faster)</option></select>
       </label>
+      <label>Your name for the leaderboard (optional)
+        <input id="player" maxlength="20" pattern="[A-Za-z0-9]{1,20}" placeholder="letters and digits" autocomplete="nickname">
+      </label>
       <button id="new">New game</button>
     </div>
     <div class="panel replay">
@@ -43,6 +46,13 @@
     <div class="panel" id="status">Loading…</div>
     <div class="panel small" id="info"></div>
     <div class="panel"><h2>Moves</h2><ol id="history"></ol></div>
+    <div class="panel">
+      <h2>Leaderboard</h2>
+      <table id="leaderboard">
+        <thead><tr><th>Player</th><th title="Model version">Model</th><th>W</th><th>D</th><th>L</th><th>Score</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
   </aside>
 </main>
 <footer>Click one of your beads, then a highlighted point. Captures are mandatory and a jumping bead keeps jumping while it can.</footer>

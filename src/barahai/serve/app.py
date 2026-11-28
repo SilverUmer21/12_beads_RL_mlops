@@ -9,6 +9,7 @@ server simple, lets it run several workers, and means a restart loses nothing.
 * ``POST /api/analyse``  evaluation bar value and the model's top moves
 * ``POST /api/games``    record a finished game (validated by replaying it)
 * ``GET  /api/games/{id}`` a recorded game, move by move (for the replay viewer)
+* ``GET  /api/leaderboard`` named players' results against each model version
 * ``GET  /api/model``    which model versions are loaded
 * ``GET  /api/health``   liveness and readiness
 * ``GET  /metrics``      Prometheus metrics
@@ -86,8 +87,11 @@ def init_db(path: Path) -> None:
     with sqlite3.connect(path) as db:
         db.execute(
             "CREATE TABLE IF NOT EXISTS games (id INTEGER PRIMARY KEY, played_at REAL, model_version TEXT,"
-            " human_colour TEXT, mode TEXT, winner TEXT, reason TEXT, turns INTEGER, actions TEXT)"
+            " human_colour TEXT, mode TEXT, winner TEXT, reason TEXT, turns INTEGER, actions TEXT, player TEXT)"
         )
+        # Databases created before the leaderboard have no player column.
+        if "player" not in {row[1] for row in db.execute("PRAGMA table_info(games)")}:
+            db.execute("ALTER TABLE games ADD COLUMN player TEXT")
 
 
 STATE: dict = {}
@@ -126,6 +130,8 @@ class MoveIn(GameIn):
 class GameRecordIn(GameIn):
     human_colour: Literal["carnelian", "turquoise"]
     mode: Literal["policy", "search"] = "search"
+    player: str | None = Field(None, pattern=r"^[A-Za-z0-9]{1,20}$",
+                               description="Name for the leaderboard: 1-20 letters or digits")
 
 
 class MoveOut(BaseModel):
@@ -284,10 +290,10 @@ def record_game(game: GameRecordIn) -> dict:
     version = STATE["models"]["champion"].version
     with DB_LOCK, sqlite3.connect(DB_PATH) as db:
         cur = db.execute(
-            "INSERT INTO games (played_at, model_version, human_colour, mode, winner, reason, turns, actions)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO games (played_at, model_version, human_colour, mode, winner, reason, turns, actions, player)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (time.time(), version, game.human_colour, game.mode,
-             None if w is None else COLOURS[w], s.result.reason, s.turn_no, json.dumps(game.actions)),
+             None if w is None else COLOURS[w], s.result.reason, s.turn_no, json.dumps(game.actions), game.player),
         )
     return {"id": cur.lastrowid, "result": result, "model_version": version}
 
@@ -324,6 +330,28 @@ def stats() -> dict:
         key = "draws" if draw else ("human_wins" if human_won else "model_wins")
         d[key] += n
     return out
+
+
+@app.get("/api/leaderboard")
+def leaderboard(limit: int = 20) -> list[dict]:
+    """Named players' results against each model version, best score first.
+
+    score = (wins + draws / 2) / games, from the human's side.
+    """
+    with sqlite3.connect(DB_PATH) as db:
+        rows = db.execute(
+            # winner = human_colour is NULL for a draw, so a player with only draws would sum to NULL.
+            "SELECT player, model_version, COUNT(*), SUM(COALESCE(winner = human_colour, 0)), SUM(winner IS NULL)"
+            " FROM games WHERE player IS NOT NULL GROUP BY player, model_version"
+        ).fetchall()
+    board = []
+    for player, version, games, wins, draws in rows:
+        board.append({
+            "player": player, "model_version": version, "games": games, "wins": wins, "draws": draws,
+            "losses": games - wins - draws, "score": round((wins + draws / 2) / games, 4),
+        })
+    board.sort(key=lambda r: (-r["score"], -r["games"], r["player"].lower()))
+    return board[: max(1, min(limit, 100))]
 
 
 if STATIC.exists():

@@ -94,8 +94,14 @@ async function refresh() {
       (COLOURS.indexOf(w) === human ? `You win (${state.result.reason})!` : `The model wins (${state.result.reason}).`);
     if (!recorded) {
       recorded = true;
-      api("/api/games", { actions, human_colour: COLOURS[human], mode: document.getElementById("mode").value })
-        .then(r => { if (g === gen) statusEl.textContent += ` Saved as game #${r.id}: replay it above.`; })
+      const record = { actions, human_colour: COLOURS[human], mode: document.getElementById("mode").value };
+      const player = playerName();
+      if (player) record.player = player;
+      api("/api/games", record)
+        .then(r => {
+          if (g === gen) statusEl.textContent += ` Saved as game #${r.id}: replay it above.`;
+          loadLeaderboard();
+        })
         .catch(() => {});
     }
   } else if (COLOURS.indexOf(state.turn) === human) {
@@ -145,6 +151,42 @@ async function newGame() {
     infoEl.textContent = `Champion v${m.champion.version}` + (m.shadow ? ` · v${m.shadow.version} running in shadow mode` : "");
   } catch (e) { infoEl.textContent = ""; }
   await refresh();
+}
+
+// --- leaderboard -------------------------------------------------------------
+
+const playerInput = document.getElementById("player");
+const NAME = /^[A-Za-z0-9]{1,20}$/;
+
+function playerName() {
+  const name = playerInput.value.trim();
+  return NAME.test(name) ? name : null;
+}
+
+try { playerInput.value = localStorage.getItem("barahai-player") || ""; } catch (e) { /* storage unavailable */ }
+playerInput.addEventListener("change", () => {
+  try { localStorage.setItem("barahai-player", playerName() || ""); } catch (e) { /* storage unavailable */ }
+});
+
+async function loadLeaderboard() {
+  const body = document.querySelector("#leaderboard tbody");
+  let rows;
+  try { rows = await api("/api/leaderboard?limit=10"); } catch (e) { return; }
+  body.innerHTML = "";
+  if (!rows.length) {
+    const td = document.createElement("td");
+    td.colSpan = 6; td.className = "empty";
+    td.textContent = "No named games yet. Enter a name and finish a game.";
+    body.appendChild(document.createElement("tr")).appendChild(td);
+    return;
+  }
+  for (const r of rows) {
+    const tr = document.createElement("tr");
+    for (const v of [r.player, `v${r.model_version}`, r.wins, r.draws, r.losses, r.score.toFixed(2)]) {
+      tr.appendChild(document.createElement("td")).textContent = v; // textContent: names are never parsed as HTML
+    }
+    body.appendChild(tr);
+  }
 }
 
 // --- replay ------------------------------------------------------------------
@@ -216,3 +258,4 @@ document.addEventListener("keydown", e => {
 
 document.getElementById("new").addEventListener("click", newGame);
 newGame().catch(e => { statusEl.textContent = `Error: ${e.message}`; });
+loadLeaderboard();
