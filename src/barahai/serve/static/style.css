@@ -42,3 +42,6 @@ footer { color: var(--muted); font-size: 13px; text-align: center; padding: 16px
 .target.capture { stroke: #ff6b4a; }
 .last { stroke: #ffe08a; stroke-width: 4; stroke-dasharray: 6 6; fill: none; }
 .label { fill: var(--muted); font-size: 18px; text-anchor: middle; }
+.must { fill: none; stroke: var(--brass); stroke-width: 4; pointer-events: none; animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .must { animation: none; } }

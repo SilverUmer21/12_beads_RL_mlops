@@ -7,6 +7,9 @@ in code: no image or audio files.
 
 ![Barah Goti mid-game: a chain capture in progress](docs/screenshot.png)
 
+**Play it live:** https://13-237-219-175.sslip.io · API docs: [/docs](https://13-237-219-175.sslip.io/docs) ·
+monitoring: [/grafana](https://13-237-219-175.sslip.io/grafana) (the server may be stopped outside demos)
+
 It also has a reinforcement learning agent with a full MLOps pipeline: versioned datasets
 (DVC), a repeatable training pipeline, experiment tracking and a model registry (MLflow)
 in [Phase 1](#phase-1-the-mlops-pipeline), and a containerised inference server deployed
@@ -31,7 +34,7 @@ barahai/
 ├── Dockerfile, compose.yaml, deploy/   container image and the service stack
 ├── infra/aws.yaml  the AWS infrastructure (CloudFormation)
 ├── .github/workflows/   CI, Deploy, Diagram
-├── tests/          62 tests incl. differential tests against a naive engine
+├── tests/          71 tests incl. differential tests against a naive engine
 └── scripts/arena.py   bot-vs-bot tournaments and an engine speed check
 ```
 
@@ -146,7 +149,7 @@ re-renders it whenever it changes.
 
 * **Training (laptop):** the DVC pipeline produces the datasets and models, logs every run
   to MLflow and registers each new model. `dvc push` stores data and models in S3.
-* **CI (GitHub Actions, every push):** lint, 62 tests, the model gate (the served champion
+* **CI (GitHub Actions, every push):** lint, 71 tests, the model gate (the served champion
   must still solve the puzzle suite), then the Docker image is built and the whole Compose
   stack is started and smoke-tested through the proxy.
 * **CD (after CI passes on `main`, with a manual approval):** GitHub signs in to AWS with
@@ -168,16 +171,24 @@ server replays them with the rules engine, so it can restart or scale without lo
 | `POST /api/move` | The model's move: network only (`policy`) or network-guided search (`search`) |
 | `POST /api/analyse` | Who is winning (evaluation bar) and the model's top moves |
 | `POST /api/state` | Board, side to move, legal moves, result |
-| `POST /api/games` | Record a finished game (validated by replaying it) |
+| `POST /api/games` | Record a finished game (validated by replaying it), with an optional player name |
+| `GET /api/games/{id}` | A recorded game, move by move (the page's replay viewer) |
+| `GET /api/leaderboard` | Named players' results against each model version |
 | `GET /api/stats` | Results per model version |
+| `GET /api/shadow` | How often the shadow model agrees with the champion |
 | `GET /api/health`, `GET /api/model` | Health check and loaded model versions |
 | `GET /metrics` | Prometheus metrics |
 | `GET /docs` | Interactive API documentation |
 
 **Shadow deployment.** The image carries two models: the champion answers every request,
 and the shadow model (the previous champion, or a registered challenger) scores the same
-position silently. Whether they agree and how long each took are exported as metrics, so a
-new model is compared with the old one on real games before anyone relies on it.
+position **after the response is sent**, so it never slows the player down. Whether they
+agree and how long each took are exported as metrics, so a new model is compared with the
+old one on real games before anyone relies on it. Results: [docs/shadow-report.md](docs/shadow-report.md).
+
+**Load test:** k6 script and results in [docs/load-test.md](docs/load-test.md).
+CI also runs an engine speed benchmark ([`scripts/benchmark.py`](scripts/benchmark.py)) and
+fails if a change makes the rules engine more than 10% slower than `main`.
 
 ### Containers
 
@@ -202,7 +213,7 @@ and that PPO could make it forget its pretraining. Version 2 changes:
    opponents are harder (alpha-beta depth 2-3 and a ring of past versions of itself).
 4. **Search at play time:** the network guides a 100-simulation tree search when it plays.
 5. **Fairer evaluation:** a fixed opening book played with colours swapped, Elo with 95%
-   intervals, and a head-to-head promotion gate against the current champion.
+   intervals, and promotion decided by a statistical test (below).
 
 | | Version 1 | **Version 2** |
 |---|--:|--:|
@@ -220,8 +231,36 @@ Version 2 with search against each bot (200 games each, colours swapped):
 | Alpha-beta depth 3 | 0.568 | +47 (+31, +64) |
 | Alpha-beta depth 4 (never trained against) | 0.568 | +47 (+30, +64) |
 
-The registry promoted version 2 to `champion` automatically; version 1 now runs as the
-shadow model.
+### Promotion by a statistical test (SPRT)
+
+A new model only replaces the champion when a head-to-head match gives enough evidence
+that it is stronger. Comparing two scores against a threshold would let noise decide:
+with a few hundred games, a model can look 1-2% better by luck alone. The register stage
+therefore runs a **sequential probability ratio test** ([`src/barahai/rl/sprt.py`](src/barahai/rl/sprt.py)),
+the method Stockfish's testing framework (Fishtest) uses:
+
+* The candidate and the champion play **game pairs**: each opening twice, colours swapped.
+  Pair results are counted as pentanomial frequencies (0, ¼, ½, ¾ or 1 per pair), which
+  cancels most of the luck of the opening.
+* Every 4 pairs the log-likelihood ratio of H1 "at least +40 normalized Elo stronger"
+  against H0 "not stronger" is updated (Van den Bergh's closed form, as in Fishtest).
+* The match stops when the LLR crosses **+2.89** (promote) or **-2.25** (keep the
+  champion): α = 5% chance of promoting a model that is not stronger, β = 10% chance of
+  missing one that is. After 300 pairs without a decision, the champion stays.
+* Pairs are counted strictly in order, never in the order the 8 parallel workers finish,
+  so long drawn games are not under-counted when the test stops.
+* Tests check the formulas, the in-order counting, and the error rates by simulation
+  (an equal-strength model is promoted at most ~5% of the time), and that a model
+  playing itself is never promoted.
+
+**Version 2 vs version 1:**
+
+| Result | Games | LLR | Score | Elo difference (95% interval) | LOS |
+|---|--:|--:|--:|--:|--:|
+| **Accepted** | 184 (92 pairs) | 3.09 | 0.541 | +28 (+9, +48) | 99.8% |
+
+The decision took 47 seconds. The result is logged to MLflow and tagged on version 2 in the
+registry. Version 2 is the `champion`; version 1 runs as the shadow model.
 
 ### Run the service locally
 
