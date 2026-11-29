@@ -251,6 +251,7 @@ async function refresh() {
   }
   if (g !== gen) return;
   state = s;
+  busy = false;
   if (state.chain < 0) selected = null; else selected = state.chain;
   evalFill.style.height = `${50 + 50 * analysis.carnelian_value}%`;
   render();
@@ -278,10 +279,15 @@ async function refresh() {
 }
 
 async function play(m) {
+  // The old targets stay on screen until the server answers, so a quick second click
+  // would send the same move twice. Block input and redraw at once.
+  if (busy) return;
+  busy = true;
   lastMove = m;
   lastModelMove = "";
   actions.push(m.action);
   selected = null;
+  render();
   await refresh();
 }
 
