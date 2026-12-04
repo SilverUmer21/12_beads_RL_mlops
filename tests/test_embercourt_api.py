@@ -2,6 +2,7 @@
 
 import importlib.util
 import re
+from hashlib import sha256
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -43,6 +44,18 @@ def test_every_theme_asset_is_served(client):
         assert response.content, url
     for control in ["game-dialog", "settings-dialog", "confirm-dialog", "last-ai", "gameover"]:
         assert f'id="{control}"' in html
+
+
+def test_entry_point_versions_code_assets_for_returning_browsers(client):
+    html = client.get("/").text
+    assets = re.findall(r'(?:src|href)="(/static/(?:app\.js|embercourt\.(?:js|css)))\?v=([a-f0-9]+)"', html)
+    assert {url for url, _ in assets} == {
+        "/static/app.js", "/static/embercourt.js", "/static/embercourt.css",
+    }
+    for url, version in assets:
+        response = client.get(f"{url}?v={version}")
+        assert response.status_code == 200
+        assert version == sha256(response.content).hexdigest()[:12], url
 
 
 def test_complete_game_records_replays_and_restores_the_same_position(client):

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 from collections import deque
 from pathlib import Path
 
@@ -104,6 +105,9 @@ window.fetch = async function(path, options={}) {
         "REPLAYSTATES", json.dumps(replay_states, separators=(",", ":")), 1).replace(
         "REPLAYGAME", json.dumps(replay_game, separators=(",", ":")), 1)
     html = (STATIC / "index.html").read_text()
+    # The production entry point versions code assets for returning browsers.
+    # Strip those query strings before replacing them with inline preview data.
+    html = re.sub(r'(/static/(?:app\.js|embercourt\.(?:js|css)))\?v=[a-f0-9]+', r'\1', html)
     css = (STATIC / "embercourt.css").read_text()
     for asset in (STATIC / "embercourt").iterdir():
         if asset.suffix not in {".png", ".otf", ".svg"}:
