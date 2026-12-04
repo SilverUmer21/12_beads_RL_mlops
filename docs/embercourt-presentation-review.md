@@ -33,6 +33,8 @@ Visually inspected inside real 1366 × 768, 1440 × 900 and 1920 × 1080 iframe 
 
 Local checks: 32 Python tests covering API/engine/serving and 13 JavaScript flow/motion checks passed. Static asset hashes and lint passed. The browser review uses a clearly labelled demo opponent, not the trained champion.
 
+CI also exposed a fresh dependency incompatibility: OpenTelemetry 1.46 changed `get_logger` to keyword-only optional arguments, while the pinned FastAPI 0.165 calls it positionally. Reproduced the HTTP failure in an isolated environment and pinned the serving API dependency to 1.45.2. This keeps requests working without disabling telemetry or changing game behavior. Upstream change: https://github.com/open-telemetry/opentelemetry-python/releases/tag/v1.46.0 (breaking change #5934).
+
 Mobile fox placement is intentionally deferred. A compact fallback keeps the changed score markup usable there; this revision’s visual review targets desktop.
 
 The downloadable HTML is a bounded art-and-motion preview with engine-generated positions. It is not a complete replacement for the production game. Use the real API-backed client for the presentation after integrating this branch.
