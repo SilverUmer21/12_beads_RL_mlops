@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 418 544">
+ <defs><clipPath id="ear"><path d="M327 21 347 47 361 78 369 110 370 138 365 177 242 177 243 145 251 118 267 91 292 61Z"/></clipPath><linearGradient id="root" x1="0" y1="145" x2="0" y2="177" gradientUnits="userSpaceOnUse"><stop stop-color="white" stop-opacity="0"/><stop offset="1" stop-color="white"/></linearGradient></defs>
+ <path d="M0 0H418V544H0Z M327 21 347 47 361 78 369 110 370 138 365 177 242 177 243 145 251 118 267 91 292 61Z" fill="white" fill-rule="evenodd"/>
+ <rect width="418" height="544" fill="url(#root)" clip-path="url(#ear)"/>
+</svg>

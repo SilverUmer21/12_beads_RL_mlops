@@ -1,79 +1,33 @@
 <!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>BarahAI · Barah Goti</title>
-<link rel="stylesheet" href="/static/style.css">
-<link rel="stylesheet" href="/static/ux.css">
-</head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#2b061c"><title>12 Beads · Embercourt · Barah Goti</title><link rel="icon" href="/static/embercourt/sun.svg" type="image/svg+xml"><link rel="stylesheet" href="/static/embercourt.css"></head>
 <body>
-<header>
-  <h1>Barah Goti <span>· play the BarahAI model</span></h1>
-  <nav><a href="/docs">API docs</a> · <a href="https://github.com/SilverUmer21/12_beads_RL_mlops">GitHub</a></nav>
-</header>
-<main>
-  <div class="board-col">
-    <div id="turn" role="status" aria-live="polite">
-      <span class="dot" aria-hidden="true"></span>
-      <div><div class="title">Loading…</div><div class="sub"></div></div>
-    </div>
-    <section class="board-wrap">
-      <div class="evalbar" title="Model's evaluation: carnelian (bottom) vs turquoise (top)">
-        <div id="eval-fill"></div>
-      </div>
-      <svg id="board" viewBox="-60 -60 520 520" aria-label="Game board"></svg>
-      <div id="gameover" hidden>
-        <div class="card" role="dialog" aria-labelledby="go-title">
-          <h2 id="go-title"></h2>
-          <p id="go-reason"></p>
-          <p id="go-stats"></p>
-          <div class="row">
-            <button id="go-new" type="button">New game</button>
-            <button id="go-close" type="button" class="secondary">See the board</button>
-          </div>
-        </div>
-      </div>
-    </section>
-    <div id="toast" role="alert" aria-live="assertive"></div>
-  </div>
-  <aside>
-    <div class="panel">
-      <label>You play
-        <select id="colour"><option value="carnelian">Carnelian (moves first)</option><option value="turquoise">Turquoise</option></select>
-      </label>
-      <label>Model
-        <select id="mode"><option value="search">With search (stronger)</option><option value="policy">Network only (faster)</option></select>
-      </label>
-      <label>Your name for the leaderboard (optional)
-        <input id="player" maxlength="20" pattern="[A-Za-z0-9]{1,20}" placeholder="letters and digits" autocomplete="nickname">
-      </label>
-      <button id="new">New game</button>
-    </div>
-    <div class="panel replay">
-      <h2>Replay a game</h2>
-      <form id="replay-load" class="row">
-        <input id="replay-id" type="number" min="1" placeholder="Game #" aria-label="Game number">
-        <button type="submit">Load</button>
-      </form>
-      <div id="replay-controls" class="row" hidden>
-        <button id="replay-prev" type="button" title="Previous move (←)">◀ Prev</button>
-        <button id="replay-next" type="button" title="Next move (→)">Next ▶</button>
-        <button id="replay-exit" type="button" class="secondary">Exit</button>
-      </div>
-    </div>
-    <div class="panel small" id="info"></div>
-    <div class="panel"><h2>Moves</h2><ol id="history"></ol></div>
-    <div class="panel">
-      <h2>Leaderboard</h2>
-      <table id="leaderboard">
-        <thead><tr><th>Player</th><th title="Model version">Model</th><th>W</th><th>D</th><th>L</th><th>Score</th></tr></thead>
-        <tbody></tbody>
-      </table>
-    </div>
-  </aside>
-</main>
-<footer>Click one of your beads, then a highlighted point (Esc to cancel). Captures are mandatory (a pulsing ring marks the beads that can capture), and a jumping bead keeps jumping while it can.</footer>
-<script src="/static/app.js"></script>
-</body>
-</html>
+<svg class="symbol-library" aria-hidden="true"><defs>
+<symbol id="sun-mark" viewBox="-24 -24 48 48"><circle r="9"/><g stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M0-15v-6M0 15v6M15 0h6M-15 0h-6M10.6-10.6l4.3-4.3M-10.6 10.6l-4.3 4.3M10.6 10.6l4.3 4.3M-10.6-10.6l-4.3-4.3"/></g></symbol>
+<symbol id="moon-mark" viewBox="-24 -24 48 48"><path d="M7-21A22 22 0 1 0 21 8 18 18 0 0 1 7-21Z"/></symbol>
+<symbol id="book-mark" viewBox="0 0 48 40"><path d="M24 8C17 3 8 3 3 5v29c7-2 15-1 21 3 6-4 14-5 21-3V5c-6-2-14-2-21 3Z" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/><path d="M24 8v28" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+<symbol id="gear-mark" viewBox="0 0 40 40"><path d="m16 2 8 0 1 6 4 2 6-2 4 7-5 4v4l5 4-4 7-6-2-4 2-1 6h-8l-1-6-4-2-6 2-4-7 5-4v-4l-5-4 4-7 6 2 4-2Z" transform="translate(0 -1) scale(.97)"/><circle cx="20" cy="20" r="7" fill="var(--cream)"/></symbol>
+</defs></svg>
+<div class="court" id="court">
+<header class="court-header"><a class="wordmark" href="#" aria-label="12 Beads Embercourt"><span>12 BEADS</span><small>EMBERCOURT</small></a><div class="player-huds" aria-label="Players"><div class="player-hud human-hud active" id="human-hud"><span class="team-medallion sun"><svg><use href="#sun-mark"/></svg></span><strong>YOU</strong><span class="hud-rule"></span><span class="remaining"><svg class="team-icon"><use href="#sun-mark"/></svg><b id="human-count">12</b></span></div><div class="player-hud ai-hud" id="ai-hud"><span class="team-medallion moon"><svg><use href="#moon-mark"/></svg></span><strong>AI</strong><span class="hud-rule"></span><span class="remaining"><svg class="team-icon"><use href="#moon-mark"/></svg><b id="ai-count">12</b></span></div></div><svg class="court-moon" aria-hidden="true"><use href="#moon-mark"/></svg></header>
+<div class="fox fox-left" aria-hidden="true"><img class="fox-ear" src="/static/embercourt/fox-left.png" alt="" draggable="false"><img class="fox-body" src="/static/embercourt/fox-left.png" alt="" draggable="false"><img class="fox-eye" src="/static/embercourt/fox-left-eye.svg" alt="" draggable="false"></div><div class="fox fox-right" aria-hidden="true"><img class="fox-ear" src="/static/embercourt/fox-right.png" alt="" draggable="false"><img class="fox-body" src="/static/embercourt/fox-right.png" alt="" draggable="false"><img class="fox-eye" src="/static/embercourt/fox-right-eye.svg" alt="" draggable="false"></div>
+<main><div class="board-col"><section class="board-wrap" aria-label="Embercourt game"><svg id="board" viewBox="-60 -50 520 440" aria-label="Barah Goti game board, five rows and five columns" role="group"></svg></section><div id="turn" role="status" aria-live="polite"><span class="dot" aria-hidden="true"></span><div class="turn-copy"><div class="title">Loading…</div><div class="sub"></div><div id="last-ai" class="last-ai" hidden></div></div></div><div id="replay-controls" class="row" aria-label="Replay controls" hidden><button id="replay-prev" type="button" aria-label="Previous replay move"><span class="replay-full">Previous</span><span class="replay-short">Prev</span></button><button id="replay-next" type="button" aria-label="Next replay move">Next</button><button id="replay-exit" type="button" class="secondary" aria-label="Return to game"><span class="replay-full">Return to game</span><span class="replay-short">Return</span></button></div><div id="toast" role="alert" aria-live="assertive"></div></div></main>
+<footer class="court-controls"><button id="help-open" class="help-button" type="button"><svg aria-hidden="true"><use href="#book-mark"/></svg><span>How to play</span></button><div class="right-controls"><button id="game-open" type="button" aria-haspopup="dialog">Game</button><button id="court-new" type="button">New game</button><button id="settings-open" class="icon-button" type="button" aria-label="Open settings"><svg aria-hidden="true"><use href="#gear-mark"/></svg></button></div></footer><div class="local-preview-label" id="local-preview-label" hidden>LOCAL ART PREVIEW · DEMO AI</div></div>
+<dialog id="help-dialog" class="court-dialog"><button class="dialog-close" data-close type="button" aria-label="Close instructions">×</button><small class="eyebrow">HOW TO PLAY</small><h2>A quiet game.<br>A clever move.</h2><p>Each player begins with twelve beads. The Sun moves first.</p><ol><li>Select one of your beads, then a highlighted point connected by a line.</li><li>Jump over an opponent’s bead into an empty point to capture it. If a capture is available, you must take it.</li><li>Keep jumping with the same bead while another capture is possible.</li><li>Capture every opposing bead, or leave your opponent without a legal move, to win.</li></ol><p class="small">Select a bead with Enter or Space. Press Esc to cancel a selection. The game also checks repetition and long runs without captures.</p><button type="button" data-close>Let’s play</button></dialog>
+<dialog id="game-dialog" class="court-dialog game-dialog" aria-labelledby="game-title">
+<button class="dialog-close" data-close type="button" aria-label="Close game menu">×</button>
+<small class="eyebrow">EMBERCOURT</small><h2 id="game-title">Your game</h2>
+<div class="panel"><p id="session-status" class="small">Your progress saves on this device.</p><div class="row"><button id="new" type="button">New game</button><button id="resume-saved" class="secondary" type="button" hidden>Resume game</button><button id="view-result" class="secondary" type="button" hidden>View result</button></div></div>
+<div class="panel"><label>Leaderboard name · optional<input id="player" maxlength="20" pattern="[A-Za-z0-9]{1,20}" placeholder="Letters and digits" autocomplete="nickname"></label></div>
+<details class="panel"><summary>Replay a saved game</summary><form id="replay-load" class="row"><input id="replay-id" type="number" min="1" placeholder="Game number" aria-label="Game number" required><button type="submit">Load</button></form></details>
+<details class="panel"><summary>Moves and evaluation</summary><div class="evalbar" aria-label="Sun versus Moon evaluation"><div id="eval-fill"></div></div><ol id="history"></ol><div id="info" class="small"></div></details>
+<details class="panel" id="leaderboard-panel"><summary>Leaderboard</summary><div class="table-scroll"><table id="leaderboard"><thead><tr><th>Player</th><th>Model</th><th>W</th><th>D</th><th>L</th><th>Score</th></tr></thead><tbody></tbody></table></div><button id="leaderboard-retry" class="secondary" type="button" hidden>Retry leaderboard</button></details>
+<div class="settings-links"><a href="/docs" target="_blank" rel="noopener">API docs</a><a href="https://github.com/SilverUmer21/12_beads_RL_mlops" target="_blank" rel="noopener">GitHub</a></div>
+</dialog>
+<dialog id="settings-dialog" class="court-dialog settings-dialog" aria-labelledby="settings-title">
+<button class="dialog-close" data-close type="button" aria-label="Close settings">×</button><small class="eyebrow">PREFERENCES</small><h2 id="settings-title">Make it yours</h2>
+<div class="panel"><label>Your side<select id="colour"><option value="carnelian">Sun · moves first</option><option value="turquoise">Moon</option></select></label><p class="small">Changing sides starts a new game.</p><label>AI opponent<select id="mode"><option value="search">With search · stronger</option><option value="policy">Network only · faster</option></select></label></div>
+<div class="panel toggles"><label><input id="motion-toggle" type="checkbox" checked> Ambient animation</label><label><input id="sound-toggle" type="checkbox"> Soft game sounds</label><p class="small">Reduced-motion settings on your device take priority. Sound starts off.</p></div>
+</dialog>
+<dialog id="confirm-dialog" class="court-dialog confirm-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-copy"><small class="eyebrow">YOUR GAME</small><h2 id="confirm-title">Start a new game?</h2><p id="confirm-copy"></p><div class="row"><button id="confirm-cancel" class="secondary" type="button" autofocus>Keep playing</button><button id="confirm-accept" type="button">Start new game</button></div></dialog>
+<dialog id="gameover" class="court-dialog end-dialog" aria-labelledby="go-title" aria-describedby="go-reason"><small class="eyebrow">EMBERCOURT</small><h2 id="go-title"></h2><p id="go-reason"></p><p id="go-stats" class="small"></p><p id="record-status" class="small" role="status"></p><div class="row"><button id="go-new" type="button">Play again</button><button id="go-close" type="button" class="secondary">See the board</button></div></dialog>
+<script src="/static/app.js"></script><script src="/static/embercourt.js"></script></body></html>

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 417 544">
+  <!-- Additional eyelid layer. The approved, closed-eye source remains untouched. -->
+  <defs><clipPath id="eye"><path d="M146 285C168 298 192 295 215 310C222 316 227 324 231 333C213 320 194 326 176 316C158 306 150 295 146 285Z"/></clipPath></defs>
+  <g clip-path="url(#eye)">
+    <path d="M140 280H236V338H140Z" fill="#290b1f"/>
+    <ellipse cx="189" cy="309" rx="7.5" ry="11" fill="#e8bc79"/>
+    <path d="M189 298Q185 309 189 320Q193 309 189 298Z" fill="#290b1f"/>
+  </g>
+</svg>

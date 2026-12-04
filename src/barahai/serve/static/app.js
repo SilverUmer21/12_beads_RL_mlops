@@ -11,7 +11,7 @@ const overEl = document.getElementById("gameover");
 const colourSel = document.getElementById("colour");
 const modeSel = document.getElementById("mode");
 const COLOURS = ["carnelian", "turquoise"];
-const NAMES = { carnelian: "Carnelian", turquoise: "Turquoise" };
+const NAMES = { carnelian: "Sun", turquoise: "Moon" };
 const QUIET_LIMIT = 40;
 
 let actions = [], state = null, selected = null, busy = false, recorded = false, lastMove = null;
@@ -19,10 +19,14 @@ let replay = null;     // {game, step} while replaying a recorded game
 let gen = 0;           // bumped by every new game or replay, so stale async results are dropped
 let human = 0;         // the human's colour for the current game (fixed when the game starts)
 let lastModelMove = ""; // notation of the model's last move, shown in the banner
+let drawnBoard = null;
 let savedId = null;    // id of the finished game once it is recorded
+const SESSION_KEY = "embercourt-session-v1";
+let resumeSession = null;
+let storageAvailable = true;
 
 const rc = sq => [Math.floor(sq / 5), sq % 5];
-const xy = sq => { const [r, c] = rc(sq); return [c * STEP, r * STEP]; };
+const xy = sq => { const [r, c] = rc(sq); return [c * STEP, r * 85]; };
 const strong = sq => { const [r, c] = rc(sq); return (r + c) % 2 === 0; };
 const sqName = sq => "abcde"[sq % 5] + (5 - Math.floor(sq / 5));
 
@@ -37,7 +41,9 @@ async function api(path, body) {
   if (!res.ok) {
     let detail = res.statusText;
     try { detail = (await res.json()).detail || detail; } catch (e) { /* not JSON */ }
-    throw new Error(detail);
+    const error = new Error(detail);
+    error.status = res.status;
+    throw error;
   }
   return res.json();
 }
@@ -74,9 +80,17 @@ function banner(kind, title, sub = "", dotColour = null, action = null) {
     const b = document.createElement("button");
     b.type = "button";
     b.textContent = action.label;
-    b.addEventListener("click", action.run);
+    b.addEventListener("click", () => runFeedbackAction(b, action.run));
     turnEl.appendChild(b);
   }
+}
+
+async function runFeedbackAction(button, action) {
+  if (button.disabled) return;
+  button.disabled = true;
+  try { await action(); }
+  catch (e) { toast(`Could not complete that action: ${e.message}.`); }
+  finally { button.disabled = false; }
 }
 
 function span(text, cls) {
@@ -114,22 +128,19 @@ function updateBanner() {
   const turn = COLOURS.indexOf(state.turn);
   if (state.result) {
     const w = state.result.winner;
-    const title = w === null ? "Draw" : (COLOURS.indexOf(w) === human ? "You win!" : "The model wins");
-    banner("over", title, explain(state.result), w === null ? null : COLOURS.indexOf(w),
-      { label: "New game", run: () => newGame() });
-    return;
-  }
-  if (turn === human) {
-    const parts = [];
-    if (lastModelMove) parts.push(span(`The model played ${lastModelMove}. `));
-    if (state.chain >= 0) parts.push(span(`Keep jumping with the bead on ${sqName(state.chain)}.`));
-    else if (state.legal.some(m => m.captured !== null)) parts.push(span("A capture is available, so you must capture (ringed beads)."));
-    else parts.push(span("Click one of your beads, then a highlighted point."));
-    const warn = drawWarning();
-    if (warn) parts.push(warn);
-    banner("you", `Your turn (${NAMES[COLOURS[human]]})`, parts, human);
+    banner("over", w === null ? "Draw" : (COLOURS.indexOf(w) === human ? "You win!" : "AI wins"),
+      explain(state.result), w === null ? null : COLOURS.indexOf(w));
+  } else if (turn !== human) {
+    banner("model", "AI is thinking", "A quiet moment. A clever move.", turn);
+  } else if (busy) {
+    banner("moving", "Your move", "Finishing the move…", human);
+  } else if (state.chain >= 0) {
+    banner("you chain", "Keep jumping", "Continue with the highlighted bead", human);
+  } else if (state.legal.some(m => m.captured !== null)) {
+    banner("you capture", "Your move", "Capture available", human);
   } else {
-    banner("model", "The model is thinking", `It plays ${NAMES[COLOURS[turn]]}.`, turn);
+    const warning = drawWarning();
+    banner("you", "Your move", warning || "Choose a bead, then a highlighted point.", human);
   }
 }
 
@@ -140,9 +151,48 @@ function showGameOver() {
     w === null ? "Draw" : (COLOURS.indexOf(w) === human ? "You win!" : "The model wins");
   document.getElementById("go-reason").textContent = explain(r);
   document.getElementById("go-stats").textContent =
-    `${state.turn_number} turns · beads left: Carnelian ${state.counts.carnelian}, Turquoise ${state.counts.turquoise}` +
+    `${state.turn_number} turn${state.turn_number === 1 ? "" : "s"} · beads left: Sun ${state.counts.carnelian}, Moon ${state.counts.turquoise}` +
     (savedId ? ` · saved as game #${savedId}` : "");
-  overEl.hidden = false;
+  if (!overEl.open) overEl.showModal();
+}
+
+function closeGameOver() { if (overEl.open) overEl.close(); }
+
+function readSession() {
+  try {
+    const value = JSON.parse(localStorage.getItem(SESSION_KEY));
+    if (!value || value.version !== 1 || !COLOURS.includes(value.human_colour) ||
+        !["search", "policy"].includes(value.mode) || !Array.isArray(value.actions) ||
+        !value.actions.length || value.actions.length > 1500 ||
+        value.actions.some(a => !Number.isInteger(a) || a < 0 || a > 200)) return null;
+    return value;
+  } catch (_) { return null; }
+}
+
+function persistSession() {
+  if (replay || !state) return;
+  try {
+    if (state.result || !actions.length) localStorage.removeItem(SESSION_KEY);
+    else localStorage.setItem(SESSION_KEY, JSON.stringify({ version: 1, actions: actions.slice(),
+      human_colour: COLOURS[human], mode: modeSel.value, lastModelMove }));
+  } catch (_) { storageAvailable = false; }
+}
+
+function clearSession() { try { localStorage.removeItem(SESSION_KEY); } catch (_) { storageAvailable = false; } }
+
+function persistPreferences() {
+  try {
+    localStorage.setItem("embercourt-side", colourSel.value);
+    localStorage.setItem("embercourt-opponent", modeSel.value);
+  } catch (_) { /* The current choices still work without device storage. */ }
+}
+
+async function requestNewGame() {
+  if (state && !state.result && actions.length && !replay &&
+      !await courtConfirm("Start a new game?", "This will replace the game saved on this device.", "Start new game")) return false;
+  courtCloseMenus();
+  await newGame();
+  return true;
 }
 
 // --- board -----------------------------------------------------------------------
@@ -166,14 +216,18 @@ function drawLines() {
 const isMyTurn = () => !replay && state && !state.result && COLOURS.indexOf(state.turn) === human && !busy;
 
 function render() {
+  if (!state) return;
+  const before = drawnBoard;
+  const focus = document.activeElement?.getAttribute("data-square");
   board.innerHTML = "";
+  courtDrawFrame();
   drawLines();
   for (let sq = 0; sq < 25; sq++) {
     const [x, y] = xy(sq);
-    el("circle", { cx: x, cy: y, r: 6, class: "point" });
-    el("circle", { cx: x, cy: y, r: 34, class: "hit" }).addEventListener("click", () => clickSquare(sq));
+    el("circle", { cx: x, cy: y, r: 8.3, class: "point" });
+    el("circle", { cx: x, cy: y, r: 44, class: "hit" }).addEventListener("click", () => clickSquare(sq));
   }
-  if (lastMove) {
+  if (lastMove && lastMove.src >= 0 && lastMove.dst >= 0) {
     const [x1, y1] = xy(lastMove.src), [x2, y2] = xy(lastMove.dst);
     el("line", { x1, y1, x2, y2, class: "last" });
   }
@@ -181,31 +235,43 @@ function render() {
   const movable = new Set(myTurn ? state.legal.map(m => m.src) : []);
   state.board.forEach((p, sq) => {
     if (p < 0) return;
-    const [x, y] = xy(sq);
     const cls = `bead c${p}` + (sq === selected ? " selected" : "") + (movable.has(sq) ? " movable" : " idle");
-    el("circle", { cx: x, cy: y, r: 30, class: cls }).addEventListener("click", () => clickSquare(sq));
+    const g = courtToken(sq, p, cls);
+    g.setAttribute("data-square", sq);
+    g.setAttribute("role", "button");
+    g.setAttribute("aria-label", `${NAMES[COLOURS[p]]} bead on ${sqName(sq)}${movable.has(sq) ? ", can move" : ""}`);
+    g.setAttribute("tabindex", movable.has(sq) ? "0" : "-1");
+    g.setAttribute("aria-pressed", sq === selected ? "true" : "false");
+    g.addEventListener("click", () => clickSquare(sq));
+    g.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); clickSquare(sq); } });
+    if (sq === selected) el("circle", { cx: 0, cy: -1, r: 31, class: "selection-ring" }, g);
   });
-  // When a capture is mandatory, ring every bead that can capture so the player can find it.
   if (myTurn && selected === null) {
     for (const sq of new Set(state.legal.filter(m => m.captured !== null).map(m => m.src))) {
       const [x, y] = xy(sq);
-      el("circle", { cx: x, cy: y, r: 38, class: "must" });
+      el("circle", { cx: x, cy: y - 1, r: 31, class: "must" });
     }
   }
   if (myTurn && selected !== null) {
     for (const m of state.legal.filter(m => m.src === selected)) {
       const [x, y] = xy(m.dst);
-      const t = el("circle", { cx: x, cy: y, r: 20, class: "target" + (m.captured !== null ? " capture" : "") });
+      const t = el("circle", { cx: x, cy: y, r: 23, class: "target" + (m.captured !== null ? " capture" : ""),
+        role: "button", tabindex: "0", "data-square": m.dst, "aria-label": `Move to ${sqName(m.dst)}${m.captured !== null ? ", capture" : ""}` });
       t.addEventListener("click", () => play(m));
+      t.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); play(m); } });
     }
   }
   historyEl.innerHTML = "";
-  for (let i = 0; i < state.history.length; i++) {
+  for (const move of state.history) {
     const li = document.createElement("li");
-    li.textContent = `${state.history[i].player}: ${state.history[i].notation}`;
+    li.textContent = `${NAMES[move.player]}: ${move.notation}`;
     historyEl.appendChild(li);
   }
   historyEl.scrollTop = historyEl.scrollHeight;
+  courtAnimateMove(before, state.board, lastMove);
+  drawnBoard = state.board.slice();
+  courtUpdateHud();
+  if (focus !== null && focus !== undefined) board.querySelector(`[data-square="${focus}"][tabindex="0"]`)?.focus({ preventScroll: true });
 }
 
 // Every click on the board ends in either a move, a selection, or a short explanation.
@@ -218,7 +284,7 @@ function clickSquare(sq) {
   const mustCapture = state.legal.some(m => m.captured !== null);
   if (piece === human) {
     if (state.chain >= 0 && sq !== state.chain) {
-      toast(`Keep jumping with the bead on ${sqName(state.chain)}.`);
+      toast("Keep jumping with the highlighted bead.");
     } else if (state.legal.some(m => m.src === sq)) {
       selected = state.chain >= 0 ? sq : (selected === sq ? null : sq);
       render();
@@ -230,7 +296,9 @@ function clickSquare(sq) {
   } else if (piece >= 0) {
     toast(`That is the model's bead. You play ${NAMES[COLOURS[human]]}.`);
   } else if (selected !== null) {
-    toast(`The bead on ${sqName(selected)} can't move to ${sqName(sq)}. Pick a highlighted point.`);
+    const legalMove = state.legal.find(m => m.src === selected && m.dst === sq);
+    if (legalMove) play(legalMove);
+    else toast(`The bead on ${sqName(selected)} can't move to ${sqName(sq)}. Pick a highlighted point.`);
   } else {
     toast("Click one of your beads first.");
   }
@@ -240,38 +308,56 @@ function clickSquare(sq) {
 
 async function refresh() {
   const g = gen;
+  const requested = actions.slice();
+  busy = true;
   let s, analysis;
   try {
-    [s, analysis] = await Promise.all([api("/api/state", { actions }), api("/api/analyse", { actions })]);
+    const results = await Promise.allSettled([api("/api/state", { actions: requested }), api("/api/analyse", { actions: requested })]);
+    if (results[0].status === "rejected") throw results[0].reason;
+    s = results[0].value;
+    analysis = results[1].status === "fulfilled" ? results[1].value : null;
   } catch (e) {
     if (g !== gen) return;
-    banner("error", "Connection problem", `Could not load the game: ${e.message}.`, null,
+    busy = true; // the action list may be ahead of the board; only Retry/New game may proceed
+    if (e.status === 422) banner("error", "Saved game unavailable", "These moves could not be restored. Start a new game to continue.", null,
+      { label: "New game", run: requestNewGame });
+    else banner("error", "Connection problem", `Could not load the game: ${e.message}.`, null,
       { label: "Retry", run: () => refresh() });
     return;
   }
   if (g !== gen) return;
   state = s;
+  selected = state.chain < 0 ? null : state.chain;
+  evalFill.style.width = `${50 + 50 * (analysis?.carnelian_value ?? 0)}%`;
+  evalFill.parentElement.setAttribute("aria-label", analysis ? "Sun versus Moon evaluation" : "Evaluation unavailable");
+  persistSession();
+  render();
+  updateBanner();
+  await courtWait();
+  if (g !== gen) return;
   busy = false;
-  if (state.chain < 0) selected = null; else selected = state.chain;
-  evalFill.style.height = `${50 + 50 * analysis.carnelian_value}%`;
   render();
   updateBanner();
   if (state.result) {
     if (!recorded) {
       recorded = true;
       showGameOver();
-      const record = { actions, human_colour: COLOURS[human], mode: modeSel.value };
+      const status = document.getElementById("record-status");
+      status.textContent = "Saving the result…";
+      const record = { actions: actions.slice(), human_colour: COLOURS[human], mode: modeSel.value };
       const player = playerName();
       if (player) record.player = player;
-      api("/api/games", record)
-        .then(r => {
-          if (g !== gen) return;
-          savedId = r.id;
-          showGameOver();
-          infoEl.textContent = `Saved as game #${r.id}. Replay it with "Replay a game".`;
-          loadLeaderboard();
-        })
-        .catch(() => { if (g === gen) infoEl.textContent = "The game could not be saved."; });
+      api("/api/games", record).then(r => {
+        if (g !== gen) return;
+        savedId = r.id;
+        status.textContent = `Saved as game #${r.id}. Find it in Game → Replay.`;
+        // Do not reopen the result if the player has chosen to inspect the board.
+        document.getElementById("go-stats").textContent =
+          `${state.turn_number} turn${state.turn_number === 1 ? "" : "s"} · Sun ${state.counts.carnelian} · Moon ${state.counts.turquoise}`;
+        loadLeaderboard();
+      }).catch(() => {
+        if (g === gen) status.textContent = "The result could not be saved. You can still inspect this game.";
+      });
     }
     return;
   }
@@ -279,12 +365,9 @@ async function refresh() {
 }
 
 async function play(m) {
-  // The old targets stay on screen until the server answers, so a quick second click
-  // would send the same move twice. Block input and redraw at once.
-  if (busy) return;
+  if (busy || !isMyTurn() || !state.legal.some(x => x.action === m.action)) return;
   busy = true;
   lastMove = m;
-  lastModelMove = "";
   actions.push(m.action);
   selected = null;
   render();
@@ -298,60 +381,68 @@ async function modelMove() {
   render();
   let r;
   try {
-    r = await api("/api/move", { actions, mode: modeSel.value, simulations: 150 });
+    r = await api("/api/move", { actions: actions.slice(), mode: modeSel.value, simulations: 150 });
+    if (g !== gen) return;
+    if (!state.legal.some(m => m.action === r.action)) throw new Error("the model returned an invalid move");
   } catch (e) {
     if (g !== gen) return;
-    busy = false;
-    banner("error", "The model could not move", `${e.message}.`, null, { label: "Retry", run: () => modelMove() });
+    busy = true;
+    banner("error", "AI could not move", `${e.message}. Your game is saved.`, null,
+      { label: "Retry", run: () => modelMove() });
     return;
   }
   if (g !== gen) return;
   lastMove = state.legal.find(m => m.action === r.action);
-  lastModelMove = r.captured ? `${r.notation} (captured ${r.captured})` : r.notation;
+  lastModelMove = r.notation + (r.captured ? " · captured a bead" : "");
   actions.push(r.action);
-  let info = `Model v${r.model_version} · ${r.mode} · ${r.latency_ms} ms`;
-  if (r.shadow) {
-    try {
-      const sh = await api("/api/shadow");
-      if (sh.moves) info += ` · shadow v${sh.shadow} agrees on ${Math.round(100 * sh.agreement)}% of ${sh.moves} moves`;
-    } catch (e) { /* the summary is optional */ }
-  }
-  infoEl.textContent = info;
-  busy = false;
+  infoEl.textContent = `Model v${r.model_version} · ${r.mode} · ${r.latency_ms} ms`;
   await refresh();
 }
 
-async function newGame() {
-  gen++;
+async function newGame(session = null) {
+  const g = ++gen;
+  courtCancelAnimations();
   endReplayControls();
-  overEl.hidden = true;
+  closeGameOver();
+  if (session) {
+    colourSel.value = session.human_colour;
+    modeSel.value = session.mode;
+  } else clearSession();
   human = COLOURS.indexOf(colourSel.value);
-  actions = []; selected = null; recorded = false; lastMove = null; busy = false; lastModelMove = ""; savedId = null;
+  persistPreferences();
+  drawnBoard = null;
+  actions = session ? session.actions.slice() : [];
+  selected = null; recorded = false; lastMove = null; busy = true;
+  lastModelMove = session?.lastModelMove || ""; savedId = null;
   state = null;
+  board.innerHTML = "";
   updateBanner();
   try {
     const m = await api("/api/model");
-    infoEl.textContent = `Champion v${m.champion.version}` + (m.shadow ? ` · v${m.shadow.version} running in shadow mode` : "");
-  } catch (e) { infoEl.textContent = ""; }
+    if (g !== gen) return;
+    infoEl.textContent = `Champion v${m.champion.version}` + (m.shadow ? ` · v${m.shadow.version} in shadow mode` : "");
+  } catch (_) { if (g === gen) infoEl.textContent = "Model information unavailable"; }
+  if (g !== gen) return;
   await refresh();
+  if (session && g === gen && state) toast("Your saved game has been restored.");
 }
 
-// Changing sides mid-game would hand the player the model's position, so it starts a new game instead.
-colourSel.addEventListener("change", () => {
-  const inProgress = state && !state.result && actions.length > 0 && !replay;
-  newGame().then(() => { if (inProgress) toast(`New game started: you play ${NAMES[colourSel.value]}.`); });
+colourSel.addEventListener("change", async () => {
+  const accepted = await requestNewGame();
+  if (!accepted) colourSel.value = COLOURS[human];
 });
 modeSel.addEventListener("change", () => {
-  if (state && !state.result && !replay) toast(`The model will use "${modeSel.selectedOptions[0].text}" from its next move.`);
+  persistPreferences();
+  persistSession();
+  if (state && !state.result && !replay) toast("The AI will use this setting from its next move.");
 });
-document.getElementById("go-new").addEventListener("click", () => newGame());
-document.getElementById("go-close").addEventListener("click", () => { overEl.hidden = true; });
+document.getElementById("go-new").addEventListener("click", () => { courtCloseMenus(); newGame(); });
+document.getElementById("go-close").addEventListener("click", closeGameOver);
+document.getElementById("view-result").addEventListener("click", () => { courtCloseMenus(); showGameOver(); });
+document.getElementById("resume-saved").addEventListener("click", () => { courtCloseMenus(); exitReplay(); });
 document.addEventListener("keydown", e => {
-  if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
-  if (e.key === "Escape") {
-    if (!overEl.hidden) overEl.hidden = true;
-    else if (selected !== null && state && state.chain < 0) { selected = null; render(); }
-  }
+  if (e.target.closest("dialog") || ["INPUT", "SELECT", "TEXTAREA", "BUTTON"].includes(e.target.tagName)) return;
+  if (e.key === "Escape" && selected !== null && state && state.chain < 0) { selected = null; render(); }
 });
 
 // --- leaderboard -------------------------------------------------------------
@@ -372,24 +463,30 @@ playerInput.addEventListener("change", () => {
 
 async function loadLeaderboard() {
   const body = document.querySelector("#leaderboard tbody");
+  const retry = document.getElementById("leaderboard-retry");
+  retry.hidden = true;
+  body.innerHTML = "";
+  const message = document.createElement("td");
+  message.colSpan = 6; message.textContent = "Loading results…";
+  body.appendChild(document.createElement("tr")).appendChild(message);
   let rows;
-  try { rows = await api("/api/leaderboard?limit=10"); } catch (e) { return; }
+  try { rows = await api("/api/leaderboard?limit=10"); }
+  catch (_) { message.textContent = "Results could not be loaded."; retry.hidden = false; return; }
   body.innerHTML = "";
   if (!rows.length) {
-    const td = document.createElement("td");
-    td.colSpan = 6; td.className = "empty";
-    td.textContent = "No named games yet. Enter a name and finish a game.";
-    body.appendChild(document.createElement("tr")).appendChild(td);
+    message.textContent = "No named games yet. Add a name above and finish a game.";
+    body.appendChild(document.createElement("tr")).appendChild(message);
     return;
   }
   for (const r of rows) {
     const tr = document.createElement("tr");
     for (const v of [r.player, `v${r.model_version}`, r.wins, r.draws, r.losses, r.score.toFixed(2)]) {
-      tr.appendChild(document.createElement("td")).textContent = v; // textContent: names are never parsed as HTML
+      tr.appendChild(document.createElement("td")).textContent = v;
     }
     body.appendChild(tr);
   }
 }
+document.getElementById("leaderboard-retry").addEventListener("click", loadLeaderboard);
 
 // --- replay ------------------------------------------------------------------
 
@@ -404,62 +501,99 @@ function endReplayControls() {
 async function showReplayStep() {
   const g = gen;
   const { game, step } = replay;
+  busy = true;
+  prevBtn.disabled = nextBtn.disabled = true;
   const shown = game.actions.slice(0, step);
-  const [s, analysis] = await Promise.all([api("/api/state", { actions: shown }), api("/api/analyse", { actions: shown })]);
+  let s, analysis;
+  try {
+    [s, analysis] = await Promise.all([api("/api/state", { actions: shown }), api("/api/analyse", { actions: shown })]);
+  } catch (e) {
+    if (g === gen) { busy = false; banner("error", "Replay unavailable", e.message, null,
+      { label: "Retry", run: () => showReplayStep() }); }
+    return;
+  }
   if (g !== gen) return;
   state = s; actions = shown; selected = null;
   lastMove = step > 0 ? game.moves[step - 1] : null;
-  evalFill.style.height = `${50 + 50 * analysis.carnelian_value}%`;
+  evalFill.style.width = `${50 + 50 * analysis.carnelian_value}%`;
   const total = game.actions.length;
-  let sub = `Model v${game.model_version}; the human played ${NAMES[game.human_colour]}. Use ◀ ▶ or the arrow keys.`;
-  if (step === total) sub = (game.winner ? `${NAMES[game.winner]} won. ` : "Draw. ") + sub;
-  banner("over", `Replay of game #${game.id}: move ${step} of ${total}`, sub, null,
-    { label: "Exit replay", run: () => newGame() });
+  const result = game.winner ? `${NAMES[game.winner]} won` : "Draw";
+  banner("replay", `Replay · ${step} / ${total}`, step === total ? result : "Use Previous and Next to review each move.");
+  render();
+  await courtWait();
+  if (g !== gen) return;
+  busy = false;
   prevBtn.disabled = step === 0;
   nextBtn.disabled = step === total;
-  render();
 }
 
 async function startReplay(id) {
-  gen++;
-  busy = false;
-  overEl.hidden = true;
+  if (state && !state.result && actions.length && !replay &&
+      !await courtConfirm("Review a saved game?", "Your current game will stay saved on this device.", "Open replay")) return;
+  const stored = replay ? resumeSession : readSession();
+  const g = ++gen;
+  courtCancelAnimations();
+  closeGameOver();
+  busy = true;
   let game;
-  try {
-    game = await api(`/api/games/${id}`);
-  } catch (e) {
-    toast(`Could not load game #${id}: ${e.message}.`);
+  try { game = await api(`/api/games/${id}`); }
+  catch (e) {
+    if (g === gen) {
+      busy = false;
+      toast(`Could not load game #${id}: ${e.message}.`);
+      if (!replay && state && COLOURS.indexOf(state.turn) !== human) await refresh();
+    }
     return;
   }
+  if (g !== gen) return;
+  courtCloseMenus();
+  resumeSession = stored;
+  human = COLOURS.indexOf(game.human_colour);
   replay = { game, step: 0 };
+  drawnBoard = null;
+  lastModelMove = "";
   replayControls.hidden = false;
   infoEl.textContent = `Replaying game #${game.id}.`;
   await showReplayStep();
 }
 
+async function exitReplay() {
+  const session = resumeSession || readSession();
+  resumeSession = null;
+  await newGame(session);
+}
+
 function stepReplay(delta) {
-  if (!replay) return;
+  if (!replay || busy) return;
   const step = Math.min(Math.max(replay.step + delta, 0), replay.game.actions.length);
   if (step === replay.step) return;
   replay.step = step;
-  showReplayStep().catch(e => toast(`Error: ${e.message}`));
+  showReplayStep();
 }
 
 document.getElementById("replay-load").addEventListener("submit", e => {
   e.preventDefault();
-  const id = parseInt(document.getElementById("replay-id").value, 10);
-  if (id > 0) startReplay(id);
-  else toast("Enter a game number, for example 1.");
+  const id = Number(document.getElementById("replay-id").value);
+  if (Number.isSafeInteger(id) && id > 0) startReplay(id);
+  else toast("Enter a positive game number.");
 });
 prevBtn.addEventListener("click", () => stepReplay(-1));
 nextBtn.addEventListener("click", () => stepReplay(1));
-document.getElementById("replay-exit").addEventListener("click", () => newGame().catch(e => toast(`Error: ${e.message}`)));
+document.getElementById("replay-exit").addEventListener("click", exitReplay);
 document.addEventListener("keydown", e => {
-  if (!replay || e.target.tagName === "INPUT") return;
-  if (e.key === "ArrowLeft") stepReplay(-1);
-  if (e.key === "ArrowRight") stepReplay(1);
+  if (!replay || e.target.closest("dialog") || ["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName)) return;
+  if (e.key === "ArrowLeft") { e.preventDefault(); stepReplay(-1); }
+  if (e.key === "ArrowRight") { e.preventDefault(); stepReplay(1); }
 });
 
-document.getElementById("new").addEventListener("click", () => newGame());
-newGame().catch(e => banner("error", "Could not start a game", `${e.message}.`, null, { label: "Retry", run: () => newGame() }));
-loadLeaderboard();
+document.getElementById("new").addEventListener("click", requestNewGame);
+window.addEventListener("DOMContentLoaded", () => {
+  try {
+    const side = localStorage.getItem("embercourt-side"), mode = localStorage.getItem("embercourt-opponent");
+    if (COLOURS.includes(side)) colourSel.value = side;
+    if (["search", "policy"].includes(mode)) modeSel.value = mode;
+  } catch (_) { /* Use the initial preferences when storage is unavailable. */ }
+  newGame(readSession()).catch(e => banner("error", "Could not start a game", e.message, null,
+    { label: "Retry", run: () => newGame(readSession()) }));
+  loadLeaderboard();
+});
