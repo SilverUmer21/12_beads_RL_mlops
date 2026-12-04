@@ -4,6 +4,7 @@ let courtAudio = null;
 const COURT_TIMING = Object.freeze({ slide: 280, impact: 140, eliminate: 300, reaction: 460, blink: 1500 });
 const courtActiveAnimations = new Set();
 const courtFoxBlinks = new Map();
+const courtFoxPoses = new Map();
 
 function courtTrack(animation, blocking = false, finish = () => {}) {
   courtActiveAnimations.add(animation);
@@ -19,16 +20,24 @@ function courtCancelAnimations() {
   for (const animation of courtActiveAnimations) animation.cancel();
   courtActiveAnimations.clear();
   courtFoxBlinks.clear();
+  courtFoxPoses.clear();
   courtAnimations = [];
   board.querySelectorAll(".capture-ghost,.capture-chip").forEach(node => node.remove());
+}
+
+function courtPose(fox, frames, options, blocking = false) {
+  courtFoxPoses.get(fox)?.cancel();
+  const pose = courtTrack(fox.querySelector(".fox-head").animate(frames, options), blocking,
+    () => { if (courtFoxPoses.get(fox) === pose) courtFoxPoses.delete(fox); });
+  courtFoxPoses.set(fox, pose);
+  return pose;
 }
 
 function courtCaptureReaction(player) {
   const fox = document.querySelector(player === human ? ".fox-left" : ".fox-right");
   const eye = fox.querySelector(".fox-eye");
   courtFoxBlinks.get(fox)?.cancel();
-  // One timeline starts at the jump's impact. The eye opens during elimination,
-  // then returns to the exact approved sleeping expression. No idle blink timer.
+  // The longer capture blink starts at impact; CSS owns the quieter idle looks.
   const blink = courtTrack(eye.animate([
     { opacity: 0, transform: "scaleY(0)" },
     { opacity: 1, transform: "scaleY(1)", offset: .16 },
@@ -40,9 +49,19 @@ function courtCaptureReaction(player) {
   ], { id: "fox-capture-blink", duration: COURT_TIMING.blink, delay: COURT_TIMING.impact, easing: "ease-in-out" }), false,
     () => { if (courtFoxBlinks.get(fox) === blink) courtFoxBlinks.delete(fox); });
   courtFoxBlinks.set(fox, blink);
-  // Individual translate leaves the six-second CSS breathing phase undisturbed.
-  courtTrack(fox.animate([{ translate: "0 0" }, { translate: "0 -2px", offset: .35 }, { translate: "0 0" }],
-    { id: "fox-capture-reaction", duration: COURT_TIMING.reaction, delay: COURT_TIMING.impact, easing: "ease-out" }), true);
+  // Head and ear layers move independently of the sleeping tail and breathing.
+  const lean = player === human ? -1.5 : 1.5;
+  courtPose(fox, [
+    { translate: "0 0", rotate: "0deg" },
+    { translate: "0 -2px", rotate: `${lean}deg`, offset: .35 },
+    { translate: "0 0", rotate: "0deg" },
+  ], { id: "fox-capture-reaction", duration: COURT_TIMING.reaction, delay: COURT_TIMING.impact, easing: "ease-out" }, true);
+  const other = document.querySelector(player === human ? ".fox-right" : ".fox-left");
+  courtPose(other, [
+    { translate: "0 0", rotate: "0deg" },
+    { translate: "0 2px", rotate: `${-lean}deg`, offset: .25 },
+    { translate: "0 0", rotate: "0deg" },
+  ], { id: "fox-lost-bead", duration: 1100, delay: COURT_TIMING.impact, easing: "ease-in-out" });
 }
 const courtReducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const courtMotion = () => !courtReducedMotion.matches && document.documentElement.dataset.motion !== "off";
@@ -63,9 +82,10 @@ function courtDrawFrame() {
 function courtToken(sq, player, cls = `bead c${player}`) {
   const [x, y] = xy(sq);
   const g = el("g", { class: cls, transform: `translate(${x} ${y})` });
-  el("circle", { cx: 0, cy: 2.2, r: 25.1, class: "bead-shade" }, g);
-  el("circle", { cx: 0, cy: -1.2, r: 25.2, class: "bead-surface" }, g);
-  el("use", { href: player === 0 ? "#sun-mark" : "#moon-mark", x: -18, y: -20, width: 36, height: 36, class: "stamp" }, g);
+  el("circle", { cx: 0, cy: 2.2, r: 23.5, class: "bead-shade" }, g);
+  el("circle", { cx: 0, cy: -1.2, r: 23.5, class: "bead-surface" }, g);
+  el("path", { d: "M-17-12A20 20 0 0 1 12-18", class: "bead-highlight" }, g);
+  el("use", { href: player === 0 ? "#sun-mark" : "#moon-mark", x: -15, y: -17, width: 30, height: 30, class: "stamp" }, g);
   return g;
 }
 
@@ -124,23 +144,69 @@ function courtAnimateMove(before, after, move) {
       courtTrack(c, false, () => chip.remove());
     }
     courtCaptureReaction(before[move.src]);
+  } else {
+    const player = before[move.src];
+    const fox = document.querySelector(player === human ? ".fox-left" : ".fox-right");
+    courtPose(fox, [{ rotate: "0deg" },
+      { rotate: player === human ? "-.8deg" : ".8deg", offset: .4 }, { rotate: "0deg" }],
+    { id: "fox-follow-move", duration: 520, easing: "ease-in-out" });
   }
 }
 
 function courtWait() { return Promise.all(courtAnimations); }
+
+function courtFoxMood(player, turn, result, difference, reviewing = false) {
+  if (reviewing) return "resting";
+  if (result) return result.winner === null ? "resting" :
+    COLOURS.indexOf(result.winner) === player ? "celebrating" : "defeated";
+  if (player === turn) return player === human ? "watching" : "thinking";
+  return difference <= -3 ? "worried" : "resting";
+}
+
+function courtScene(kind = "") {
+  const court = document.getElementById("court");
+  court.dataset.phase = kind.includes("error") ? "error" : kind.includes("model") ? "thinking" :
+    kind.includes("chain") ? "chain" : kind.includes("capture") ? "capture" : replay ? "replay" : "playing";
+  if (!state) { court.dataset.stage = "opening"; return; }
+  const total = state.counts.carnelian + state.counts.turquoise;
+  court.dataset.stage = total >= 20 ? "opening" : total > 10 ? "midgame" : "endgame";
+  document.getElementById("match-chapter").textContent = replay ? "GAME REPLAY" :
+    state.result ? "THE RESULT" : total >= 20 ? "THE OPENING" : total > 10 ? "THE CONTEST" : "THE ENDGAME";
+  const turn = COLOURS.indexOf(state.turn);
+  for (const [selector, player] of [[".fox-left", human], [".fox-right", 1 - human]]) {
+    const difference = state.counts[COLOURS[player]] - state.counts[COLOURS[1 - player]];
+    const fox = document.querySelector(selector);
+    fox.dataset.mood = courtFoxMood(player, turn, state.result, difference, !!replay);
+    fox.dataset.standing = difference > 0 ? "leading" : difference < 0 ? "trailing" : "even";
+  }
+  const eyebrow = document.getElementById("turn-eyebrow");
+  eyebrow.textContent = replay ? "REPLAY" : state.result ? "MATCH COMPLETE" :
+    kind.includes("error") ? "LET’S RECONNECT" : kind.includes("chain") ? "CHAIN CAPTURE" :
+    kind.includes("capture") ? "CAPTURE REQUIRED" : turn === human ? "YOUR TURN" : "OPPONENT’S TURN";
+  document.querySelector(".turn-emblem use").setAttribute("href", turn === 0 ? "#sun-mark" : "#moon-mark");
+  document.querySelector("#move-number b").textContent = String(Math.max(1, state.turn_number + (state.result ? 0 : 1))).padStart(2, "0");
+}
 
 function courtUpdateHud() {
   if (!state) return;
   for (const [id, player] of [["human", human], ["ai", 1 - human]]) {
     const hud = document.getElementById(`${id}-hud`);
     const colour = COLOURS[player];
-    document.getElementById(`${id}-count`).textContent = state.counts[colour];
+    const count = document.getElementById(`${id}-count`);
+    const remaining = state.counts[colour];
+    if (Number(count.textContent) !== remaining && courtMotion()) {
+      courtTrack(count.animate([{ opacity: .3, translate: "0 -5px" }, { opacity: 1, translate: "0 0" }],
+        { id: "bead-count-change", duration: 380, easing: "ease-out" }));
+    }
+    count.textContent = remaining;
     hud.setAttribute("aria-label", `${id === "human" ? "Your" : "AI"} ${NAMES[colour]} beads remaining: ${state.counts[colour]}`);
     hud.classList.toggle("active", !state.result && COLOURS.indexOf(state.turn) === player);
     const medallion = hud.querySelector(".team-medallion");
     medallion.className = `team-medallion ${player === 0 ? "sun" : "moon"}`;
     hud.querySelectorAll("use").forEach(u => u.setAttribute("href", player === 0 ? "#sun-mark" : "#moon-mark"));
-    hud.querySelector(".team-icon").style.color = player === 0 ? "var(--coral)" : "var(--plum)";
+    hud.querySelector(".hud-team").textContent = NAMES[colour];
+    hud.querySelector(".captured-count").textContent = `${12 - state.counts[COLOURS[1 - player]]} captured`;
+    hud.querySelectorAll(".bead-rail i").forEach((bead, index) => bead.classList.toggle("lost", index >= remaining));
   }
   const last = document.getElementById("last-ai");
   last.hidden = !lastModelMove || !!replay;
@@ -151,6 +217,7 @@ function courtUpdateHud() {
     state.result ? "Game finished. Your next game will start with twelve beads each." :
     storageAvailable ? "Your progress saves on this device after each move." : "Device storage is unavailable. Keep this tab open to continue.";
   document.getElementById("local-preview-label").hidden = !infoEl.textContent.includes("local-art-preview");
+  courtScene(turnEl.className);
 }
 
 const courtSettings = document.getElementById("settings-dialog");
