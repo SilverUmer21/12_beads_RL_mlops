@@ -69,6 +69,7 @@ function toast(text) {
 
 function banner(kind, title, sub = "", dotColour = null, action = null) {
   turnEl.className = kind;
+  if (typeof courtScene === "function") courtScene(kind);
   const dot = turnEl.querySelector(".dot");
   dot.className = "dot" + (dotColour === null ? "" : ` c${dotColour}`);
   dot.style.visibility = dotColour === null ? "hidden" : "visible";
@@ -131,13 +132,13 @@ function updateBanner() {
     banner("over", w === null ? "Draw" : (COLOURS.indexOf(w) === human ? "You win!" : "AI wins"),
       explain(state.result), w === null ? null : COLOURS.indexOf(w));
   } else if (turn !== human) {
-    banner("model", "AI is thinking", "A quiet moment. A clever move.", turn);
+    banner("model", "BarahAI is thinking", "Finding its next move…", turn);
   } else if (busy) {
     banner("moving", "Your move", "Finishing the move…", human);
   } else if (state.chain >= 0) {
     banner("you chain", "Keep jumping", "Continue with the highlighted bead", human);
   } else if (state.legal.some(m => m.captured !== null)) {
-    banner("you capture", "Your move", "Capture available", human);
+    banner("you capture", "Make the jump", "Select a ringed bead, then its landing point.", human);
   } else {
     const warning = drawWarning();
     banner("you", "Your move", warning || "Choose a bead, then a highlighted point.", human);

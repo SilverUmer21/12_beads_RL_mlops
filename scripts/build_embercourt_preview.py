@@ -110,9 +110,9 @@ window.fetch = async function(path, options={}) {
     html = re.sub(r'(/static/(?:app\.js|embercourt\.(?:js|css)))\?v=[a-f0-9]+', r'\1', html)
     css = (STATIC / "embercourt.css").read_text()
     for asset in (STATIC / "embercourt").iterdir():
-        if asset.suffix not in {".png", ".otf", ".svg"}:
+        if asset.suffix not in {".png", ".otf", ".svg", ".woff"}:
             continue
-        mime = {".png": "image/png", ".otf": "font/otf", ".svg": "image/svg+xml"}[asset.suffix]
+        mime = {".png": "image/png", ".otf": "font/otf", ".svg": "image/svg+xml", ".woff": "font/woff"}[asset.suffix]
         uri = "data:" + mime + ";base64," + base64.b64encode(asset.read_bytes()).decode()
         html = html.replace("/static/embercourt/" + asset.name, uri)
         css = css.replace("/static/embercourt/" + asset.name, uri)

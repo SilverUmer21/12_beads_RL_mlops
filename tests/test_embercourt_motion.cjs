@@ -11,7 +11,7 @@ function rig({ human = 0, reduced = false } = {}) {
   class Node {
     constructor(id) { this.id = id; this.dataset = {}; this.checked = true; this.hidden = false; this.style = {}; }
     addEventListener() {}
-    querySelector() { return new Node(this.id + '-eye'); }
+    querySelector(selector) { return new Node(this.id + (selector === '.fox-eye' ? '-eye' : '-head')); }
     querySelectorAll() { return []; }
     remove() { this.removed = true; }
     animate(frames, options) {
@@ -28,7 +28,7 @@ function rig({ human = 0, reduced = false } = {}) {
   board.querySelector = () => node('moving-bead');
   const context = vm.createContext({
     document: { getElementById: node, querySelector: node, querySelectorAll: () => [], documentElement: { dataset: {} } },
-    board, human, requestNewGame() {}, localStorage: { getItem: () => null },
+    board, human, COLOURS: ['carnelian', 'turquoise'], requestNewGame() {}, localStorage: { getItem: () => null },
     matchMedia: () => ({ matches: reduced, addEventListener() {} }),
     xy: sq => [sq % 5 * 100, Math.floor(sq / 5) * 85],
     el: (name, attrs = {}) => new Node(attrs.class || name),
@@ -71,10 +71,35 @@ test('a new capture restarts its fox blink without stacking eye animations', asy
   const r = rig();
   r.run('courtCaptureReaction(0); courtCaptureReaction(0)');
   assert.equal(r.active[0].cancelled, true);
-  assert.equal(r.active[2].cancelled, undefined);
+  assert.equal(r.active[1].cancelled, true);
+  assert.equal(r.active[2].cancelled, true);
+  assert.equal(r.active[3].cancelled, undefined);
   await Promise.resolve();
   assert.equal(r.run('courtFoxBlinks.size'), 1);
+  assert.equal(r.run('courtFoxPoses.size'), 2);
   r.run('courtCancelAnimations()');
+});
+
+test('fox moods follow the actual turn, material, result and replay state', () => {
+  const r = rig();
+  assert.equal(r.run('courtFoxMood(0, 0, null, 0)'), 'watching');
+  assert.equal(r.run('courtFoxMood(1, 1, null, 0)'), 'thinking');
+  assert.equal(r.run('courtFoxMood(0, 1, null, -3)'), 'worried');
+  assert.equal(r.run('courtFoxMood(0, 1, null, 0)'), 'resting');
+  assert.equal(r.run('courtFoxMood(0, 0, {winner:"carnelian"}, 4)'), 'celebrating');
+  assert.equal(r.run('courtFoxMood(1, 0, {winner:"carnelian"}, -4)'), 'defeated');
+  assert.equal(r.run('courtFoxMood(0, 0, {winner:null}, 0)'), 'resting');
+  assert.equal(r.run('courtFoxMood(0, 0, null, 0, true)'), 'resting');
+});
+
+test('the fox losing a bead recoils once on the same capture impact', () => {
+  const r = rig();
+  r.run('courtCaptureReaction(0)');
+  const recoil = r.calls.find(c => c.options.id === 'fox-lost-bead');
+  const blink = r.calls.find(c => c.options.id === 'fox-capture-blink');
+  assert.equal(recoil.target, '.fox-right-head');
+  assert.equal(recoil.options.delay, blink.options.delay);
+  assert.ok(recoil.options.duration > 600);
 });
 
 test('switching human colour still reacts with the fox that made the capture', () => {
@@ -86,7 +111,9 @@ test('switching human colour still reacts with the fox that made the capture', (
 test('quiet moves and redraws do not cause a capture blink', () => {
   const r = rig(); r.move.captured = null; r.context.input = r;
   r.run('courtAnimateMove(input.before, input.after, input.move)');
-  assert.equal(r.calls.length, 1);
+  assert.equal(r.calls.length, 2);
+  assert.equal(r.calls.filter(c => c.options.id === 'fox-capture-blink').length, 0);
+  assert.equal(r.calls.find(c => c.options.id === 'fox-follow-move').target, '.fox-left-head');
   r.calls.length = 0;
   r.run('courtAnimateMove(input.after, input.after, input.move)');
   assert.equal(r.calls.length, 0);
