@@ -20,3 +20,6 @@ mlartifacts/
 
 # champion model downloaded from the registry during the register stage
 models/champion/
+
+# Generated Embercourt art and motion reviews
+artifacts/embercourt/

@@ -1,0 +1,41 @@
+{
+  "source": "approved Embercourt concept",
+  "assets": {
+    "CourtSerif-Bold.otf": {
+      "sha12": "e0ad81923bc6"
+    },
+    "CourtSerif-Regular.otf": {
+      "sha12": "fd4166944361"
+    },
+    "Font-License.txt": {
+      "sha12": "1315a62758a6"
+    },
+    "approved-reference.png": {
+      "sha12": "95003743bebe"
+    },
+    "fox-left-body-mask.svg": {
+      "sha12": "d9ca4232bfdf"
+    },
+    "fox-left-eye.svg": {
+      "sha12": "aaef9392fe47"
+    },
+    "fox-left.png": {
+      "sha12": "1b9e35144ee0"
+    },
+    "fox-right-body-mask.svg": {
+      "sha12": "5fd508e8f5ae"
+    },
+    "fox-right-eye.svg": {
+      "sha12": "619efbccd5d9"
+    },
+    "fox-right.png": {
+      "sha12": "433f004f39f4"
+    },
+    "paper-grain.png": {
+      "sha12": "ef8b381242cd"
+    },
+    "sun.svg": {
+      "sha12": "678d803cdfb6"
+    }
+  }
+}

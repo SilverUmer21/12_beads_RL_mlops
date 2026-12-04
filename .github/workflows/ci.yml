@@ -33,6 +33,9 @@ jobs:
       - name: Test
         run: pytest
 
+      - name: Check game motion contracts
+        run: node --test tests/test_embercourt_*.cjs
+
       - name: Check the DVC pipeline definition
         run: dvc dag
 

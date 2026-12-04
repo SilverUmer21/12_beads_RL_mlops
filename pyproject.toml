@@ -41,7 +41,7 @@ barahai = "barahai.game.app:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-barahai = ["serve/static/*"]
+barahai = ["serve/static/*", "serve/static/embercourt/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
