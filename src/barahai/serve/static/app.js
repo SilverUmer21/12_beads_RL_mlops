@@ -132,7 +132,7 @@ function updateBanner() {
     banner("over", w === null ? "Draw" : (COLOURS.indexOf(w) === human ? "You win!" : "AI wins"),
       explain(state.result), w === null ? null : COLOURS.indexOf(w));
   } else if (turn !== human) {
-    banner("model", "BarahAI is thinking", "Finding its next move…", turn);
+    banner("model", "Thinking…", "Finding its next move…", turn);
   } else if (busy) {
     banner("moving", "Your move", "Finishing the move…", human);
   } else if (state.chain >= 0) {

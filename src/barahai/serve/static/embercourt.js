@@ -167,11 +167,11 @@ function courtScene(kind = "") {
   const court = document.getElementById("court");
   court.dataset.phase = kind.includes("error") ? "error" : kind.includes("model") ? "thinking" :
     kind.includes("chain") ? "chain" : kind.includes("capture") ? "capture" : replay ? "replay" : "playing";
+  const owner = state?.result?.winner ?? state?.turn;
+  court.dataset.turnOwner = !replay && owner && COLOURS.indexOf(owner) !== human ? "ai" : "human";
   if (!state) { court.dataset.stage = "opening"; return; }
   const total = state.counts.carnelian + state.counts.turquoise;
   court.dataset.stage = total >= 20 ? "opening" : total > 10 ? "midgame" : "endgame";
-  document.getElementById("match-chapter").textContent = replay ? "GAME REPLAY" :
-    state.result ? "THE RESULT" : total >= 20 ? "THE OPENING" : total > 10 ? "THE CONTEST" : "THE ENDGAME";
   const turn = COLOURS.indexOf(state.turn);
   for (const [selector, player] of [[".fox-left", human], [".fox-right", 1 - human]]) {
     const difference = state.counts[COLOURS[player]] - state.counts[COLOURS[1 - player]];
@@ -199,18 +199,19 @@ function courtUpdateHud() {
         { id: "bead-count-change", duration: 380, easing: "ease-out" }));
     }
     count.textContent = remaining;
-    hud.setAttribute("aria-label", `${id === "human" ? "Your" : "AI"} ${NAMES[colour]} beads remaining: ${state.counts[colour]}`);
+    const taken = 12 - state.counts[COLOURS[1 - player]];
+    hud.setAttribute("aria-label", `${id === "human" ? "Your" : "AI"} ${NAMES[colour]} beads remaining: ${remaining}; ${taken} captured`);
     hud.classList.toggle("active", !state.result && COLOURS.indexOf(state.turn) === player);
     const medallion = hud.querySelector(".team-medallion");
     medallion.className = `team-medallion ${player === 0 ? "sun" : "moon"}`;
     hud.querySelectorAll("use").forEach(u => u.setAttribute("href", player === 0 ? "#sun-mark" : "#moon-mark"));
-    hud.querySelector(".hud-team").textContent = NAMES[colour];
-    hud.querySelector(".captured-count").textContent = `${12 - state.counts[COLOURS[1 - player]]} captured`;
-    hud.querySelectorAll(".bead-rail i").forEach((bead, index) => bead.classList.toggle("lost", index >= remaining));
   }
   const last = document.getElementById("last-ai");
   last.hidden = !lastModelMove || !!replay;
   last.textContent = lastModelMove ? "Last AI: " + lastModelMove : "";
+  document.getElementById("material-summary").textContent =
+    `You: ${state.counts[COLOURS[human]]} remaining · ${12 - state.counts[COLOURS[1 - human]]} captured\n` +
+    `BarahAI: ${state.counts[COLOURS[1 - human]]} remaining · ${12 - state.counts[COLOURS[human]]} captured`;
   document.getElementById("view-result").hidden = !state.result || !!replay;
   document.getElementById("resume-saved").hidden = !replay || !(resumeSession || readSession());
   document.getElementById("session-status").textContent = replay ? "Reviewing a saved game. Return to continue playing." :
