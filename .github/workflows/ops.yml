@@ -1,0 +1,71 @@
+name: Ops
+
+# Operations runbook as buttons (Actions > Ops > Run workflow). Each run needs the
+# same approval as a deploy, signs in with OIDC and runs a script on the server
+# through SSM:
+#   backup          back up the games database to S3 now
+#   restore-drill   back up, then restore that backup into the live server, and
+#                   report the downtime (recovery time) and the games kept
+#   rollback        go back to the previously deployed image
+#   rollback-drill  deploy an image that does not exist and check that the
+#                   automatic rollback keeps the site up
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: What to do
+        type: choice
+        options: [backup, restore-drill, rollback, rollback-drill]
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  ops:
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://${{ vars.SITE_ADDRESS }}
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      INSTANCE: ${{ vars.EC2_INSTANCE_ID }}
+      SYNC: cd /opt/barahai/repo && git fetch --quiet origin && git checkout --quiet --force ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Backup
+        if: inputs.action == 'backup'
+        run: bash .github/scripts/ssm-run.sh "$INSTANCE" "barahai backup" "$SYNC && bash deploy/backup.sh"
+
+      - name: Restore drill
+        if: inputs.action == 'restore-drill'
+        run: |
+          bash .github/scripts/ssm-run.sh "$INSTANCE" "barahai restore drill" \
+            "$SYNC && bash deploy/backup.sh && bash deploy/restore.sh latest"
+          curl -fsS "https://${{ vars.SITE_ADDRESS }}/api/health"
+
+      - name: Rollback
+        if: inputs.action == 'rollback'
+        run: |
+          bash .github/scripts/ssm-run.sh "$INSTANCE" "barahai rollback" "$SYNC && bash deploy/rollout.sh rollback $AWS_REGION"
+          curl -fsS "https://${{ vars.SITE_ADDRESS }}/api/health"
+
+      - name: Rollback drill
+        if: inputs.action == 'rollback-drill'
+        run: |
+          BAD="${{ vars.ECR_REPOSITORY_URI }}:drill-image-that-does-not-exist"
+          bash .github/scripts/ssm-run.sh "$INSTANCE" "barahai rollback drill" \
+            "$SYNC && if bash deploy/rollout.sh deploy $BAD ${{ vars.SITE_ADDRESS }} $AWS_REGION; then echo 'UNEXPECTED: the bad deploy succeeded'; exit 1; else echo 'bad deploy failed and was rolled back, as intended'; echo serving: \$(cat /opt/barahai/current-image); fi"
+          curl -fsS "https://${{ vars.SITE_ADDRESS }}/api/health"
