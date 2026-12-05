@@ -16,7 +16,8 @@ traffic, with no risk to the player, before deciding which to keep.
 
 1. Play at least 20 games on the live site: both colours, both model modes
    ("With search" and "Network only"). Finished games are recorded through `POST /api/games`.
-2. Collect the numbers (do this before the next deploy: counters restart with the server):
+2. Collect the numbers. The Prometheus counters restart with the server, but `/api/shadow`
+   keeps the agreement totals in the database, so they survive restarts and redeploys:
 
    ```bash
    .venv\Scripts\python scripts\shadow_report.py https://<site>

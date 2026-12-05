@@ -153,6 +153,16 @@ def test_leaderboard_counts_named_players(client):
     assert all(r["player"] for r in board)  # games without a name are not listed
 
 
+def test_shadow_totals_survive_a_restart(client):
+    import barahai.serve.app as app_mod
+
+    client.post("/api/move", json={"actions": [], "mode": "policy"})
+    before = client.get("/api/shadow").json()
+    with TestClient(app_mod.app) as again:  # a new server process on the same database
+        after = again.get("/api/shadow").json()
+    assert after["moves"] == before["moves"] >= 1 and after["agreed"] == before["agreed"]
+
+
 def test_old_database_gets_the_player_column(tmp_path):
     import sqlite3
 

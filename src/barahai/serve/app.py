@@ -108,12 +108,13 @@ def init_db(path: Path) -> None:
         if "player" not in {row[1] for row in db.execute("PRAGMA table_info(games)")}:
             db.execute("ALTER TABLE games ADD COLUMN player TEXT")
         quality.init(db)
+        # Shadow agreement per champion/shadow pair, kept across restarts and deploys.
+        db.execute("CREATE TABLE IF NOT EXISTS shadow_totals (champion TEXT, shadow TEXT, moves INTEGER,"
+                   " agreed INTEGER, PRIMARY KEY (champion, shadow))")
 
 
 STATE: dict = {}
 DB_LOCK = threading.Lock()
-SHADOW_LOCK = threading.Lock()
-SHADOW_TOTALS = {"moves": 0, "agreed": 0}
 
 
 @asynccontextmanager
@@ -245,13 +246,20 @@ def model_info() -> dict:
 
 @app.get("/api/shadow")
 def shadow_summary() -> dict:
-    """How often the shadow model agreed with the champion since the server started."""
+    """How often the shadow model agreed with the champion, for the loaded pair of versions.
+
+    Stored in the database, so the totals survive restarts and redeploys of the same pair.
+    """
     models = STATE["models"]
-    with SHADOW_LOCK:
-        moves, agreed = SHADOW_TOTALS["moves"], SHADOW_TOTALS["agreed"]
+    champion = models["champion"].version
+    shadow = models["shadow"].version if "shadow" in models else None
+    with sqlite3.connect(DB_PATH) as db:
+        row = db.execute("SELECT moves, agreed FROM shadow_totals WHERE champion = ? AND shadow = ?",
+                         (champion, shadow)).fetchone()
+    moves, agreed = row or (0, 0)
     return {
-        "champion": models["champion"].version,
-        "shadow": models["shadow"].version if "shadow" in models else None,
+        "champion": champion,
+        "shadow": shadow,
         "moves": moves,
         "agreed": agreed,
         "agreement": round(agreed / moves, 4) if moves else None,
@@ -268,9 +276,13 @@ def score_shadow(model: Model, s: GameState, champion_action: int, mode: str, si
     b, _, _ = choose_move(model, s, mode, simulations)
     agree = b == champion_action
     SHADOW.labels(str(agree).lower()).inc()
-    with SHADOW_LOCK:
-        SHADOW_TOTALS["moves"] += 1
-        SHADOW_TOTALS["agreed"] += agree
+    champion = STATE["models"]["champion"].version
+    with DB_LOCK, sqlite3.connect(DB_PATH) as db:
+        db.execute(
+            "INSERT INTO shadow_totals (champion, shadow, moves, agreed) VALUES (?, ?, 1, ?)"
+            " ON CONFLICT (champion, shadow) DO UPDATE SET moves = moves + 1, agreed = agreed + excluded.agreed",
+            (champion, model.version, int(agree)),
+        )
 
 
 @app.post("/api/move", response_model=MoveOut)
