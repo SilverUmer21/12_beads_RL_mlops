@@ -1,0 +1,75 @@
+name: Drift check
+
+# Once a week: download the latest nightly backup of the games database from S3,
+# compare the games real players played with the training games (PSI per feature,
+# see src/barahai/data/drift.py) and post the result in the run summary.
+# If the live games have drifted, open a GitHub issue (or comment on the open one)
+# so a person decides whether to retrain: add the live games to the data, run
+# `dvc repro`, and the new model must still pass the SPRT, CI and deploy approval.
+
+on:
+  schedule:
+    - cron: "30 3 * * 1"   # Mondays 03:30 UTC, after the 02:00 backup
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+  issues: write
+
+jobs:
+  drift:
+    runs-on: ubuntu-latest
+    if: vars.BACKUP_BUCKET != ''
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install the package (rules engine only)
+        run: pip install -e .
+
+      - name: AWS credentials (OIDC, read-only role)
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_CI_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Download the latest games backup
+        run: |
+          aws s3 cp --only-show-errors "s3://${{ vars.BACKUP_BUCKET }}/games/latest.db.gz" games.db.gz
+          gunzip games.db.gz
+
+      - name: Compare live games with the training games
+        id: check
+        run: |
+          python -m barahai.data.drift check reports/drift_reference.json games.db \
+            --report drift.md --json drift.json
+          cat drift.md >> "$GITHUB_STEP_SUMMARY"
+          echo "status=$(python -c 'import json; print(json.load(open("drift.json"))["status"])')" >> "$GITHUB_OUTPUT"
+
+      - name: Open or update the drift issue
+        if: steps.check.outputs.status == 'drift'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo "The weekly drift check found that the games played on the live site differ from the training games."
+            echo
+            cat drift.md
+            echo
+            echo "Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+            echo
+            echo "What to do: look at which features moved. If the model should learn from these games, export them"
+            echo "from the backup into the training data, run \`dvc repro\`, and let the SPRT decide whether the new"
+            echo "model replaces the champion."
+          } > body.md
+          gh label create drift --color D93F0B --description "Live data differs from training data" --force
+          OPEN=$(gh issue list --label drift --state open --json number --jq '.[0].number')
+          if [ -n "$OPEN" ]; then
+            gh issue comment "$OPEN" --body-file body.md
+          else
+            gh issue create --title "Data drift: live games differ from the training games" --label drift --body-file body.md
+          fi
