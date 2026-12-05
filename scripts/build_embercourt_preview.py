@@ -6,6 +6,7 @@ import base64
 import json
 import re
 from collections import deque
+from html import escape
 from pathlib import Path
 
 from barahai.engine import GameState, square_name
@@ -126,6 +127,8 @@ window.fetch = async function(path, options={}) {
     html = html.replace('<script src="/static/embercourt.js"></script>', '<script>' + skin + '</script>')
     html = html.replace('href="/"', 'href="#"')
     html = html.replace('</head>', '<style>.settings-links{display:none}</style></head>')
+    licenses = "\n\n".join(p.name + "\n" + p.read_text() for p in sorted((STATIC / "embercourt").glob("*License.txt")))
+    html = html.replace('</body>', '<template id="theme-font-licenses"><pre>' + escape(licenses) + '</pre></template></body>')
     (out / "Embercourt-Preview.html").write_text(html)
     (out / "demo-position.json").write_text(json.dumps({"sun": [6, 12, 14, 15, 21, 24], "moon": [7, 9, 10, 16, 18, 22], "fixture_states": len(fixtures), "origin": "approved reference position, validated by Python rules engine"}, indent=2) + "\n")
     print(f"Preview exported: {out / 'Embercourt-Preview.html'} ({len(fixtures)} engine-generated states)")
