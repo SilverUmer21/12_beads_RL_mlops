@@ -1,0 +1,8 @@
+[Unit]
+Description=Back up the BarahAI games database to S3
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/bash /opt/barahai/repo/deploy/backup.sh
