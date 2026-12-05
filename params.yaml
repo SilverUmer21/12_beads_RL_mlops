@@ -44,7 +44,7 @@ pretrain:            # supervised learning from the depth-5 teacher
 
 train:               # Maskable PPO, anchored to the pretrained policy
   init: pretrained   # pretrained | scratch
-  total_timesteps: 1500000
+  total_timesteps: 0   # 0 = skip PPO and ship the pretrained network (PPO made it weaker; see README)
   vec_env: subproc   # subproc (one process per env) | dummy (all in one process)
   n_envs: 8          # one process each; kept at 8 to bound memory
   threads: 4
