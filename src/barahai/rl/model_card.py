@@ -13,7 +13,7 @@ from __future__ import annotations
 from datetime import date
 from pathlib import Path
 
-from ..mlops import file_md5, git_commit, load_params, read_json
+from ..mlops import git_commit, load_params, read_json
 
 OUT_DIR = Path("docs/model-cards")
 
@@ -32,6 +32,21 @@ LIMITATIONS = [
 def _table(rows: list[tuple]) -> str:
     head = "| " + " | ".join(rows[0]) + " |\n|" + "---|" * len(rows[0]) + "\n"
     return head + "".join("| " + " | ".join(str(c) for c in r) + " |\n" for r in rows[1:])
+
+
+def data_fingerprint(path: str, lock: str | Path = "dvc.lock") -> str:
+    """The md5 DVC recorded for an output in dvc.lock (works without the data being pulled)."""
+    import yaml
+
+    try:
+        stages = yaml.safe_load(Path(lock).read_text(encoding="utf-8"))["stages"]
+    except (OSError, KeyError, TypeError):
+        return "n/a"
+    for stage in stages.values():
+        for out in stage.get("outs", []):
+            if out.get("path") == path:
+                return out["md5"]
+    return "n/a"
 
 
 def build(params: dict, registry: dict, ev: dict, train: dict, pretrain: dict, extra: str = "") -> str:
@@ -55,7 +70,7 @@ def build(params: dict, registry: dict, ev: dict, train: dict, pretrain: dict, e
              + ("" if train.get("timesteps") else "; PPO skipped")
              + (f"; then {train['timesteps']:,} PPO steps" if train.get("timesteps") else "")),
             ("Git commit", f"`{git_commit()[:12]}`"),
-            ("Training data (md5)", f"`{file_md5('data/labelled')[:12]}`"),
+            ("Training data (DVC md5)", f"`{data_fingerprint('data/labelled')[:12]}`"),
             ("MLflow run", f"`{registry.get('run_id', '')}`"),
         ]),
         "",
