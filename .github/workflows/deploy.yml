@@ -75,32 +75,24 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      - name: Roll out on EC2 through SSM
+      - name: Roll out on EC2 through SSM (rolls back by itself if containers fail)
         run: |
           IMAGE="${{ vars.ECR_REPOSITORY_URI }}:${SHA}"
-          ROLLOUT="cd /opt/barahai/repo && git fetch --quiet origin && git checkout --quiet --force ${SHA} && bash deploy/rollout.sh ${IMAGE} ${{ vars.SITE_ADDRESS }} ${AWS_REGION}"
-          CMD_ID=$(aws ssm send-command \
-            --instance-ids "${{ vars.EC2_INSTANCE_ID }}" \
-            --document-name AWS-RunShellScript \
-            --comment "barahai deploy ${SHA::7}" \
-            --parameters "{\"commands\": [\"${ROLLOUT}\"], \"executionTimeout\": [\"900\"]}" \
-            --query Command.CommandId --output text)
-          echo "SSM command: $CMD_ID"
-          STATUS=Pending
-          for i in $(seq 1 90); do
-            STATUS=$(aws ssm get-command-invocation --command-id "$CMD_ID" \
-              --instance-id "${{ vars.EC2_INSTANCE_ID }}" --query Status --output text 2>/dev/null || echo Pending)
-            case "$STATUS" in Pending|InProgress|Delayed) sleep 10 ;; *) break ;; esac
-          done
-          aws ssm get-command-invocation --command-id "$CMD_ID" --instance-id "${{ vars.EC2_INSTANCE_ID }}" \
-            --query '[StandardOutputContent, StandardErrorContent]' --output text
-          echo "Status: $STATUS"
-          test "$STATUS" = "Success"
+          bash .github/scripts/ssm-run.sh "${{ vars.EC2_INSTANCE_ID }}" "barahai deploy ${SHA::7}" \
+            "cd /opt/barahai/repo && git fetch --quiet origin && git checkout --quiet --force ${SHA} && bash deploy/rollout.sh deploy ${IMAGE} ${{ vars.SITE_ADDRESS }} ${AWS_REGION} ${{ vars.BACKUP_BUCKET }}"
 
       - name: Check the live endpoint
+        id: live
         run: |
           for i in $(seq 1 30); do
             if curl -fsS "https://${{ vars.SITE_ADDRESS }}/api/health"; then exit 0; fi
             sleep 10
           done
           exit 1
+
+      - name: Roll back if the live check failed
+        if: failure() && steps.live.outcome == 'failure'
+        run: |
+          bash .github/scripts/ssm-run.sh "${{ vars.EC2_INSTANCE_ID }}" "barahai rollback ${SHA::7}" \
+            "cd /opt/barahai/repo && bash deploy/rollout.sh rollback ${AWS_REGION}"
+          curl -fsS --retry 10 --retry-delay 6 --retry-all-errors "https://${{ vars.SITE_ADDRESS }}/api/health"
