@@ -32,6 +32,7 @@ from pathlib import Path
 import onnx
 
 from ..mlops import file_md5, git_commit, load_params, read_json, setup_mlflow, write_json
+from . import model_card
 from .evaluate import gate_metrics
 from .sprt import mlflow_metrics, run_sprt, version_tags
 
@@ -160,7 +161,11 @@ def main() -> None:
         "serving": json.loads((SERVE / "manifest.json").read_text(encoding="utf-8")),
     }
     write_json(OUT, result)
+    card = model_card.write(params, result)
+    with mlflow.start_run(run_id=train["mlflow_run_id"]):
+        mlflow.log_artifact(str(card))
     print(json.dumps(result, indent=2))
+    print(f"model card: {card}")
 
 
 if __name__ == "__main__":
