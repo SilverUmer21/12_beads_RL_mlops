@@ -41,7 +41,7 @@ Keep the Grafana dashboard (`/grafana`) open during the 10-VU run and take a scr
 ## Results: live site
 
 Run on 28 November 2026, 21:59–22:07 (UTC+5), against `https://13-237-219-175.sslip.io`
-(one EC2 instance in `ap-southeast-2`, Sydney, serving champion v2 with v1 in shadow mode).
+(one EC2 instance in `ap-southeast-2`, Sydney, serving champion v3 with v2 in shadow mode).
 The k6 client ran on a laptop in Pakistan. Each level ran for 2 minutes, one after another.
 
 Requests per second is `http_reqs`. Latencies are for `/api/move`
