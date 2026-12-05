@@ -1,11 +1,11 @@
 # Shadow deployment report
 
-How the champion (v2) and the shadow model (v1) compare on real games played on the live site.
+How the champion (v3) and the shadow model (v2) compare on real games played on the live site.
 
 ## What shadow deployment is
 
 The server loads two models. The **champion** answers every `POST /api/move`; its move is the
-one played. The **shadow** model (here the previous champion, v1) scores the same position on
+one played. The **shadow** model (here the previous champion, v2) scores the same position on
 every request, silently and after the response has been sent, so it never adds latency for
 the player: its move is never shown to the player. The server records whether the
 shadow picked the same move (`barahai_shadow_agreement_total`) and how long each model took
@@ -34,9 +34,9 @@ To fill in from `scripts/shadow_report.py` after the games are played.
 
 ## Conclusion
 
-To write once the numbers are in: keep v2 as champion or not, and why. Points to cover:
+To write once the numbers are in: keep v3 as champion or not, and why. Points to cover:
 
-* **Agreement rate.** High agreement means v2 mostly plays like v1; where they disagree,
+* **Agreement rate.** High agreement means v3 mostly plays like v2; where they disagree,
   the game results tell which choice was better.
 * **Game results.** Human wins, model wins and draws per version.
-* **Latency.** Whether v2 (a larger network) is still fast enough per move.
+* **Latency.** Whether both models are fast enough per move (they share the same network size).

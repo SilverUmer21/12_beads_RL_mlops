@@ -98,12 +98,44 @@ class TrainingCallback(BaseCallback):
         self.mlflow.log_metrics(metrics, step=step)
 
 
+def ship_pretrained(params: dict) -> None:
+    """``total_timesteps: 0``: skip PPO and use the pretrained network as the trained policy.
+
+    A fair ablation showed that PPO made the network weaker than pretraining
+    alone (see the README), so the pipeline can ship the pretrained weights
+    through the same evaluate -> register -> SPRT path.
+    """
+    t = params["train"]
+    vec = DummyVecEnv([partial(make_env, {**t, "opponents": {"random": 1.0}}, params["model"])])
+    model = AnchoredMaskablePPO("MlpPolicy", vec, policy_kwargs=policy_kwargs(params["model"]),
+                                seed=params["seed"], device="cpu", verbose=0)
+    model.policy.load_state_dict(torch.load("models/pretrained.pt", weights_only=True))
+    mlflow = setup_mlflow()
+    with mlflow.start_run(run_name="train-skipped") as run:
+        mlflow.set_tags({"stage": "train", "init": "pretrained", "ppo": "skipped", "git_commit": git_commit()})
+        if Path("reports/pretrain.json").exists():
+            mlflow.set_tag("pretrain_run_id", read_json("reports/pretrain.json").get("mlflow_run_id", ""))
+        mlflow.log_params(flatten({"train": t, "model": params["model"]}))
+        model.save(OUT_DIR / "policy.zip")
+        torch.save(model.policy.state_dict(), OUT_DIR / "policy.pt")
+        export_onnx(model.policy, str(OUT_DIR / "policy.onnx"))
+        vec.close()
+        mlflow.log_artifact(str(OUT_DIR / "policy.zip"))
+        metrics = {"timesteps": 0, "ppo": "skipped", "mlflow_run_id": run.info.run_id}
+        write_json(METRICS, metrics)
+        print(metrics)
+
+
 def main() -> None:
     params = load_params()
     t = params["train"]
     seed_everything(params["seed"])
     torch.set_num_threads(t.get("threads", 4))
     OUT_DIR.mkdir(parents=True, exist_ok=True)
+
+    if t["total_timesteps"] == 0:
+        ship_pretrained(params)
+        return
 
     vec = make_vec_env(t, params["model"], params["seed"])
     model = AnchoredMaskablePPO(

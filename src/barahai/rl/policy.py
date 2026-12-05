@@ -95,3 +95,20 @@ def export_onnx(policy: MaskableActorCriticPolicy, path: str) -> None:
         opset_version=17,
         dynamo=False,
     )
+    check_parity(net, path)
+
+
+def check_parity(net: nn.Module, path: str, samples: int = 64, atol: float = 1e-4) -> float:
+    """Fail the export if ONNX Runtime and PyTorch disagree on logits or value."""
+    import onnxruntime as ort
+
+    torch.manual_seed(0)
+    obs = torch.rand(samples, OBS_SIZE)
+    with torch.no_grad():
+        want_logits, want_value = (x.numpy() for x in net(obs))
+    sess = ort.InferenceSession(path, providers=["CPUExecutionProvider"])
+    got_logits, got_value = sess.run(None, {"obs": obs.numpy()})
+    diff = max(float(np.abs(got_logits - want_logits).max()), float(np.abs(got_value - want_value).max()))
+    if diff > atol:
+        raise RuntimeError(f"ONNX export does not match PyTorch: max difference {diff:.2e} > {atol}")
+    return diff

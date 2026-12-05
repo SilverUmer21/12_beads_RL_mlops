@@ -1,29 +1,52 @@
 {
   "model_name": "barahai-policy",
-  "version": "2",
+  "version": "3",
   "alias": "champion",
-  "gate_score": 1.3391,
   "candidate_gate": {
-    "search_score": 0.5675,
-    "puzzle_accuracy": 0.7715736040609137,
-    "search_puzzle_accuracy": 0.8426395939086294
+    "search_score": 0.6075,
+    "puzzle_accuracy": 0.8781725888324873,
+    "search_puzzle_accuracy": 0.9187817258883249
   },
-  "previous_champion": 1,
-  "previous_champion_gate_score": 1.1468,
-  "previous_champion_gate": {
-    "search_score": 0.5275,
-    "puzzle_accuracy": 0.6192893401015228,
-    "search_puzzle_accuracy": 0.7360406091370558
+  "previous_champion": 2,
+  "sprt": {
+    "result": "accept",
+    "llr": 3.223,
+    "bounds": [
+      -2.251,
+      2.89
+    ],
+    "elo0": 0,
+    "elo1": 40,
+    "alpha": 0.05,
+    "beta": 0.1,
+    "max_pairs": 300,
+    "pairs": 64,
+    "games": 128,
+    "score": 0.5625,
+    "elo": 43.7,
+    "elo_low": 17.4,
+    "elo_high": 70.4,
+    "nelo": 100.3,
+    "los": 0.9995,
+    "pentanomial": [
+      0,
+      6,
+      36,
+      22,
+      0
+    ],
+    "seconds": 52.6,
+    "simulations": 100
   },
-  "run_id": "67c870b3778a44178a2306cb401e4c7f",
+  "run_id": "ce41cff59c834a2289d5c1df5a051644",
   "serving": {
     "model_name": "barahai-policy",
     "champion": {
-      "version": "2",
+      "version": "3",
       "file": "champion.onnx"
     },
     "shadow": {
-      "version": 1,
+      "version": "2",
       "file": "shadow.onnx"
     }
   }

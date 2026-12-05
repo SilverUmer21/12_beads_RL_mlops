@@ -200,36 +200,46 @@ fails if a change makes the rules engine more than 10% slower than `main`.
 * Grafana is provisioned from files ([`deploy/grafana`](deploy/grafana)): move latency per
   model, moves per minute, shadow agreement rate, game results, HTTP traffic.
 
-### Model version 2
+### Model versions 2 and 3
 
 Research on the Phase 1 training found the depth-3 teacher capped the model's strength
-and that PPO could make it forget its pretraining. Version 2 changes:
+and that PPO could make it forget its pretraining. The changes since version 1:
 
 1. **Deeper teacher:** 233,000 positions re-scored by a depth-5 search; the network learns
    the score of every move (soft targets), not only the move that was played.
 2. **8-fold symmetry augmentation:** every position is also shown rotated and mirrored.
-3. **Anchored PPO:** a decaying KL penalty keeps PPO close to the pretrained policy, the
-   first updates train only the value head, the reward is zero-sum (+1/0/-1), and the
-   opponents are harder (alpha-beta depth 2-3 and a ring of past versions of itself).
+3. **Anchored PPO (version 2):** a decaying KL penalty keeps PPO close to the pretrained
+   policy, the first updates train only the value head, the reward is zero-sum (+1/0/-1),
+   and the opponents are harder (alpha-beta depth 2-3 and past versions of itself).
 4. **Search at play time:** the network guides a 100-simulation tree search when it plays.
 5. **Fairer evaluation:** a fixed opening book played with colours swapped, Elo with 95%
    intervals, and promotion decided by a statistical test (below).
 
-| | Version 1 | **Version 2** |
-|---|--:|--:|
-| Picks the depth-5 teacher's best move (unseen games) | 46.3% | **86.0%** |
-| Puzzle accuracy (197 depth-6 puzzles), network only | 61.9% | **77.2%** |
-| Puzzle accuracy, with search | 73.6% | **84.3%** |
-| Score vs alpha-beta depth 3, with search | 0.528 | **0.568** |
+**What the ablation showed.** Fixed 400-game matches (colours swapped, both sides
+searching) found that **PPO made the network weaker**: pretraining alone beats
+pretraining + PPO by **+30 Elo** (+15, +44) and solves 88% of the puzzles instead of 77%.
+PPO raised the network's score against the alpha-beta bots it trained against, but lost
+general move quality. So the pipeline now skips PPO (`train.total_timesteps: 0`), and
+**version 3 is the pretrained network**, registered and promoted through the same stages.
 
-Version 2 with search against each bot (200 games each, colours swapped):
+| | v1 | v2 (+ PPO) | **v3 (current champion)** |
+|---|--:|--:|--:|
+| Puzzle accuracy (197 depth-6 puzzles), network only | 61.9% | 77.2% | **87.8%** |
+| Puzzle accuracy, with search | 73.6% | 84.3% | **91.9%** |
+| Score vs alpha-beta depth 3, with search | 0.528 | 0.568 | **0.608** |
+
+Version 3 with search against each bot (200 games each, colours swapped):
 
 | Opponent | Score | Elo difference (95% interval) |
 |---|--:|--:|
-| Greedy | 0.772 | +212 (+193, +233) |
-| Alpha-beta depth 2 | 0.598 | +69 (+51, +86) |
-| Alpha-beta depth 3 | 0.568 | +47 (+31, +64) |
-| Alpha-beta depth 4 (never trained against) | 0.568 | +47 (+30, +64) |
+| Greedy | 0.858 | +312 (+276, +354) |
+| Alpha-beta depth 2 | 0.625 | +89 (+67, +111) |
+| Alpha-beta depth 3 | 0.608 | +76 (+56, +96) |
+| Alpha-beta depth 4 | 0.533 | +23 (+1, +45) |
+
+Without search the network alone is weaker than alpha-beta depth 2-4 (scores 0.43-0.47):
+the search is what turns its move preferences into strong play. Each version has a model
+card in [`docs/model-cards`](docs/model-cards).
 
 ### Promotion by a statistical test (SPRT)
 
@@ -253,14 +263,17 @@ the method Stockfish's testing framework (Fishtest) uses:
   (an equal-strength model is promoted at most ~5% of the time), and that a model
   playing itself is never promoted.
 
-**Version 2 vs version 1:**
+**Promotion history:**
 
-| Result | Games | LLR | Score | Elo difference (95% interval) | LOS |
-|---|--:|--:|--:|--:|--:|
-| **Accepted** | 184 (92 pairs) | 3.09 | 0.541 | +28 (+9, +48) | 99.8% |
+| Promotion | Games | LLR | Score | Elo difference (95% interval) | LOS | Valid? |
+|---|--:|--:|--:|--:|--:|---|
+| v3 over v2 | 128 (64 pairs) | 3.22 | 0.563 | +44 (+17, +70) | 99.95% | Yes |
+| v2 over v1 | 184 (92 pairs) | 3.09 | 0.541 | +28 (+9, +48) | 99.8% | **No**: v1 was exported without its value head, so its search had no evaluation |
 
-The decision took 47 seconds. The result is logged to MLflow and tagged on version 2 in the
-registry. Version 2 is the `champion`; version 1 runs as the shadow model.
+A fair rematch of v2 against v1 (value head restored, 400 games) gave **v1 +20 Elo**
+(+8, +32), and v3 against that v1 gives +7 Elo (-8, +21): v3 is clearly better than v2 and
+about as strong as v1. The correction is recorded as a note on version 2 in the registry.
+Version 3 is the `champion`; version 2 runs as the shadow model.
 
 ### Run the service locally
 
