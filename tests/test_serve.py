@@ -73,6 +73,18 @@ def test_full_game_is_recorded_and_counted(client):
     assert "barahai_games_total" in metrics and "barahai_shadow_agreement_total" in metrics
 
 
+def test_recorded_games_are_rated_for_calibration(client):
+    actions = _play_policy_game(client)
+    assert client.post("/api/games", json={"actions": actions, "human_colour": "carnelian"}).status_code == 201
+    q = client.get("/api/quality").json()
+    assert q["loaded"] == {"champion": "test-1", "shadow": "test-2"}
+    for version in ("test-1", "test-2"):  # both the champion and the shadow model rate the game
+        v = q["versions"][version]
+        assert v["games"] >= 1 and v["positions"] >= len(actions)
+        assert 0 <= v["brier"] <= 1 and 0 <= v["ece"] <= 1
+    assert "barahai_calibration_brier" in client.get("/metrics").text
+
+
 def test_analyse_and_web_page(client):
     r = client.post("/api/analyse", json={"actions": []}).json()
     assert -1 <= r["carnelian_value"] <= 1 and len(r["top_moves"]) == 3
@@ -139,6 +151,16 @@ def test_leaderboard_counts_named_players(client):
     assert row["wins"] == row["losses"] and row["wins"] + row["draws"] + row["losses"] == 2
     assert row["score"] == 0.5
     assert all(r["player"] for r in board)  # games without a name are not listed
+
+
+def test_shadow_totals_survive_a_restart(client):
+    import barahai.serve.app as app_mod
+
+    client.post("/api/move", json={"actions": [], "mode": "policy"})
+    before = client.get("/api/shadow").json()
+    with TestClient(app_mod.app) as again:  # a new server process on the same database
+        after = again.get("/api/shadow").json()
+    assert after["moves"] == before["moves"] >= 1 and after["agreed"] == before["agreed"]
 
 
 def test_old_database_gets_the_player_column(tmp_path):

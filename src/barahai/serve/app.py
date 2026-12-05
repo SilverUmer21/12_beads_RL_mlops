@@ -12,6 +12,7 @@ server simple, lets it run several workers, and means a restart loses nothing.
 * ``GET  /api/leaderboard`` named players' results against each model version
 * ``GET  /api/model``    which model versions are loaded
 * ``GET  /api/shadow``   how often the shadow model agrees with the champion
+* ``GET  /api/quality``  how well each model's value head predicts real game results
 * ``GET  /api/health``   liveness and readiness
 * ``GET  /metrics``      Prometheus metrics
 * ``GET  /``             the web page to play against the model
@@ -23,6 +24,11 @@ right after a promotion) it scores the same position **after** the response is
 sent, so it never adds latency for the player. Whether it agreed with the
 champion and how long it took are recorded as metrics (and summarised at
 ``GET /api/shadow``), so two models can be compared on real traffic.
+
+Model quality in production: when a finished game is recorded, every loaded
+model rates each of its positions, and those ratings are checked against the
+real result (see ``quality.py``). That gives a calibration score per version
+from real players' games, not just from the offline evaluation.
 """
 
 from __future__ import annotations
@@ -46,6 +52,7 @@ from pydantic import BaseModel, Field
 from ..engine import GameState, IllegalMoveError, group_turns, square_name
 from ..inference import OnnxAgent, move_probabilities
 from ..search import SearchAgent
+from . import quality
 
 MODEL_DIR = Path(os.environ.get("BARAHAI_MODEL_DIR", "models/serve"))
 DB_PATH = Path(os.environ.get("BARAHAI_DB", "data/games.db"))
@@ -63,6 +70,12 @@ MOVES = Counter("barahai_moves_total", "Moves chosen by the model", ["role", "ve
 SHADOW = Counter("barahai_shadow_agreement_total", "Shadow model agreed with the champion's move", ["agree"])
 MODEL_INFO = Gauge("barahai_model_info", "Loaded model versions (value is always 1)", ["role", "version"])
 GAMES = Counter("barahai_games_total", "Finished games recorded", ["result", "mode"])
+BRIER = Gauge("barahai_calibration_brier", "Brier score of the value head on recorded games (lower is better)",
+              ["version"])
+BRIER_BASE = Gauge("barahai_calibration_brier_baseline", "Brier score of always predicting the average result",
+                   ["version"])
+ECE = Gauge("barahai_calibration_ece", "Expected calibration error of the value head on recorded games", ["version"])
+RATED = Gauge("barahai_calibration_positions", "Positions from recorded games rated by each model", ["version"])
 
 
 class Model:
@@ -94,18 +107,21 @@ def init_db(path: Path) -> None:
         # Databases created before the leaderboard have no player column.
         if "player" not in {row[1] for row in db.execute("PRAGMA table_info(games)")}:
             db.execute("ALTER TABLE games ADD COLUMN player TEXT")
+        quality.init(db)
+        # Shadow agreement per champion/shadow pair, kept across restarts and deploys.
+        db.execute("CREATE TABLE IF NOT EXISTS shadow_totals (champion TEXT, shadow TEXT, moves INTEGER,"
+                   " agreed INTEGER, PRIMARY KEY (champion, shadow))")
 
 
 STATE: dict = {}
 DB_LOCK = threading.Lock()
-SHADOW_LOCK = threading.Lock()
-SHADOW_TOTALS = {"moves": 0, "agreed": 0}
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     STATE["models"] = load_models(MODEL_DIR)
     init_db(DB_PATH)
+    publish_quality()
     yield
     STATE.clear()
 
@@ -230,13 +246,20 @@ def model_info() -> dict:
 
 @app.get("/api/shadow")
 def shadow_summary() -> dict:
-    """How often the shadow model agreed with the champion since the server started."""
+    """How often the shadow model agreed with the champion, for the loaded pair of versions.
+
+    Stored in the database, so the totals survive restarts and redeploys of the same pair.
+    """
     models = STATE["models"]
-    with SHADOW_LOCK:
-        moves, agreed = SHADOW_TOTALS["moves"], SHADOW_TOTALS["agreed"]
+    champion = models["champion"].version
+    shadow = models["shadow"].version if "shadow" in models else None
+    with sqlite3.connect(DB_PATH) as db:
+        row = db.execute("SELECT moves, agreed FROM shadow_totals WHERE champion = ? AND shadow = ?",
+                         (champion, shadow)).fetchone()
+    moves, agreed = row or (0, 0)
     return {
-        "champion": models["champion"].version,
-        "shadow": models["shadow"].version if "shadow" in models else None,
+        "champion": champion,
+        "shadow": shadow,
         "moves": moves,
         "agreed": agreed,
         "agreement": round(agreed / moves, 4) if moves else None,
@@ -253,9 +276,13 @@ def score_shadow(model: Model, s: GameState, champion_action: int, mode: str, si
     b, _, _ = choose_move(model, s, mode, simulations)
     agree = b == champion_action
     SHADOW.labels(str(agree).lower()).inc()
-    with SHADOW_LOCK:
-        SHADOW_TOTALS["moves"] += 1
-        SHADOW_TOTALS["agreed"] += agree
+    champion = STATE["models"]["champion"].version
+    with DB_LOCK, sqlite3.connect(DB_PATH) as db:
+        db.execute(
+            "INSERT INTO shadow_totals (champion, shadow, moves, agreed) VALUES (?, ?, 1, ?)"
+            " ON CONFLICT (champion, shadow) DO UPDATE SET moves = moves + 1, agreed = agreed + excluded.agreed",
+            (champion, model.version, int(agree)),
+        )
 
 
 @app.post("/api/move", response_model=MoveOut)
@@ -306,8 +333,40 @@ def analyse(game: GameIn, top: int = 3) -> dict:
             "model_version": champ.version}
 
 
+def publish_quality() -> dict:
+    with sqlite3.connect(DB_PATH) as db:
+        rep = quality.report(db)
+    for version, q in rep.items():
+        if q["positions"]:
+            BRIER.labels(version).set(q["brier"])
+            BRIER_BASE.labels(version).set(q["brier_baseline"])
+            ECE.labels(version).set(q["ece"])
+            RATED.labels(version).set(q["positions"])
+    return rep
+
+
+def rate_recorded_game(game_id: int, actions: list[int]) -> None:
+    """Every loaded model rates each position of the finished game (runs after the response is sent)."""
+    rated = [(m, quality.rate_game(m.net, actions)) for m in STATE["models"].values() if m.net.has_value]
+    with DB_LOCK, sqlite3.connect(DB_PATH) as db:
+        for m, rows in rated:
+            quality.save(db, game_id, m.version, m.role, rows)
+    publish_quality()
+
+
+@app.get("/api/quality")
+def quality_summary() -> dict:
+    """Calibration of each model version's value head on the recorded games (delayed labels)."""
+    models = STATE["models"]
+    return {
+        "loaded": {r: m.version for r, m in models.items()},
+        "min_positions": quality.MIN_POSITIONS,
+        "versions": publish_quality(),
+    }
+
+
 @app.post("/api/games", status_code=201)
-def record_game(game: GameRecordIn) -> dict:
+def record_game(game: GameRecordIn, background: BackgroundTasks) -> dict:
     s = replay(game.actions)
     if not s.is_terminal:
         raise HTTPException(status_code=422, detail="the game is not finished")
@@ -323,6 +382,7 @@ def record_game(game: GameRecordIn) -> dict:
             (time.time(), version, game.human_colour, game.mode,
              None if w is None else COLOURS[w], s.result.reason, s.turn_no, json.dumps(game.actions), game.player),
         )
+    background.add_task(rate_recorded_game, cur.lastrowid, game.actions)
     return {"id": cur.lastrowid, "result": result, "model_version": version}
 
 
