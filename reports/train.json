@@ -1,10 +1,5 @@
 {
-  "timesteps": 1503232,
-  "seconds": 2323.1,
-  "steps_per_second": 647.1,
-  "mlflow_run_id": "67c870b3778a44178a2306cb401e4c7f",
-  "final_rollout_win_self": 0.244,
-  "final_rollout_win_alphabeta-d2": 0.174,
-  "final_rollout_win_greedy": 0.198,
-  "final_rollout_win_alphabeta-d3": 0.092
+  "timesteps": 0,
+  "ppo": "skipped",
+  "mlflow_run_id": "ce41cff59c834a2289d5c1df5a051644"
 }

@@ -3,6 +3,6 @@
   "val_accuracy": 0.86,
   "val_policy_loss": 1.7361,
   "val_value_loss": 0.0211,
-  "seconds": 302.4,
-  "mlflow_run_id": "d353b077d0e84e869fec358c599c9c99"
+  "seconds": 286.9,
+  "mlflow_run_id": "90e465d81a664105826e1b43a1427fce"
 }
