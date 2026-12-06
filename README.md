@@ -33,8 +33,8 @@ barahai/
 ├── dvc.yaml        the pipeline: 8 stages, reproducible with `dvc repro`
 ├── Dockerfile, compose.yaml, deploy/   container image and the service stack
 ├── infra/aws.yaml  the AWS infrastructure (CloudFormation)
-├── .github/workflows/   CI, Deploy, Ops, Drift check, Publish to PyPI, Diagram
-├── tests/          93 tests incl. differential tests against a naive engine
+├── .github/workflows/   CI, Deploy, Diagram
+├── tests/          71 tests incl. differential tests against a naive engine
 └── scripts/arena.py   bot-vs-bot tournaments and an engine speed check
 ```
 
@@ -52,27 +52,6 @@ python -m venv .venv
 
 Run the tests with `.venv\Scripts\python -m pytest`, and bot tournaments with
 `.venv\Scripts\python scripts\arena.py random greedy alphabeta-d2 alphabeta-d4`.
-
-### From PyPI
-
-The rules engine, the bots and the Gymnasium environment are published as a package
-(the PyPI page is [`docs/pypi.md`](docs/pypi.md)):
-
-```bash
-pip install "barahai[env]"
-```
-
-```python
-import gymnasium as gym
-import barahai.rl  # registers barahai/BarahGoti-v0
-
-env = gym.make("barahai/BarahGoti-v0", opponents={"alphabeta-d2": 1.0})
-```
-
-The environment needs only numpy and gymnasium; PyTorch is loaded only for self-play
-opponents. Releases are built and published by the **Publish to PyPI** workflow: running it
-by hand publishes to TestPyPI, and pushing a tag such as `v0.4.0` publishes to PyPI with
-trusted publishing (no stored token) and creates a GitHub release.
 
 ---
 
