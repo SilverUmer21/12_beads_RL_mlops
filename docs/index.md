@@ -7,7 +7,10 @@ that network on a public website with a full MLOps stack.
 [Play against the model](https://13-237-219-175.sslip.io){ .md-button .md-button--primary }
 [Source code](https://github.com/SilverUmer21/12_beads_RL_mlops){ .md-button }
 
-![Barah Goti mid-game](screenshot.png)
+<p align="center">
+  <img src="screenshot.png" width="74%" alt="The web game on a laptop: Sun to move, nine beads against ten">
+  <img src="screenshot-mobile.png" width="21.5%" alt="The same game on a phone">
+</p>
 
 ## What is in the project
 
