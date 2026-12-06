@@ -15,17 +15,14 @@ import random
 
 import numpy as np
 import torch
-from gymnasium import spaces
 from sb3_contrib.common.maskable.policies import MaskableActorCriticPolicy
 from torch import nn
 
 from ..agents.base import Agent
-from ..engine import N_ACTIONS, GameState
+from ..engine import GameState
 from ..inference import OnnxAgent, choose  # noqa: F401  (re-exported for older imports)
 from .features import OBS_SIZE, canonical_mask, encode, from_canonical
-
-OBS_SPACE = spaces.Box(0.0, 1.0, shape=(OBS_SIZE,), dtype=np.float32)
-ACTION_SPACE = spaces.Discrete(N_ACTIONS)
+from .spaces import ACTION_SPACE, OBS_SPACE
 
 
 def policy_kwargs(model_params: dict) -> dict:

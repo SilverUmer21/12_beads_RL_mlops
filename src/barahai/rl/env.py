@@ -26,13 +26,13 @@ import numpy as np
 from ..agents import Agent, make_agent
 from ..engine import STANDARD, GameState, Rules
 from .features import canonical_mask, encode, from_canonical
-from .policy import ACTION_SPACE, OBS_SPACE, TorchAgent, build_policy
+from .spaces import ACTION_SPACE, OBS_SPACE
 
 SELF = "self"
 
 
 class BeadsEnv(gym.Env):
-    metadata = {"render_modes": ["ansi"]}
+    metadata = {"render_modes": ["ansi"], "render_fps": 4}
 
     def __init__(
         self,
@@ -74,6 +74,8 @@ class BeadsEnv(gym.Env):
         """Add a frozen copy of the agent to the self-play ring (oldest dropped)."""
         if self._model_params is None:
             return
+        from .policy import build_policy  # PyTorch is only needed for self-play
+
         policy = build_policy(self._model_params)
         policy.load_state_dict(state_dict)
         policy.eval()
@@ -84,6 +86,8 @@ class BeadsEnv(gym.Env):
         if spec == SELF and not self._snapshots:
             spec = "alphabeta-d2"  # no snapshot yet: fall back to a fixed bot
         if spec == SELF:
+            from .policy import TorchAgent
+
             return TorchAgent(self._rng.choice(self._snapshots), sample=True, seed=seed, name=SELF)
         return make_agent(spec, seed=seed)
 

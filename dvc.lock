@@ -114,12 +114,16 @@ stages:
       size: 4401
     - path: src/barahai/rl/policy.py
       hash: md5
-      md5: d9add20635ae5c3332134fe281295575
-      size: 4349
+      md5: e8ff11aa8b4a39621038b02364565103
+      size: 4240
     - path: src/barahai/rl/pretrain.py
       hash: md5
       md5: f85f92fea76c75a352729a3e3f14122b
       size: 7158
+    - path: src/barahai/rl/spaces.py
+      hash: md5
+      md5: f39c93063f95b8cc6c16ff73cbe56b5e
+      size: 292
     params:
       params.yaml:
         model:
@@ -171,16 +175,20 @@ stages:
       size: 6871
     - path: src/barahai/rl/env.py
       hash: md5
-      md5: 66e499793f0b080952f70b35da76c66e
-      size: 5987
+      md5: ee26f099c017a810635bf95b0b09c785
+      size: 6104
     - path: src/barahai/rl/features.py
       hash: md5
       md5: dcc57b4a1dd3815ca2e7fd7257555800
       size: 4401
     - path: src/barahai/rl/policy.py
       hash: md5
-      md5: d9add20635ae5c3332134fe281295575
-      size: 4349
+      md5: e8ff11aa8b4a39621038b02364565103
+      size: 4240
+    - path: src/barahai/rl/spaces.py
+      hash: md5
+      md5: f39c93063f95b8cc6c16ff73cbe56b5e
+      size: 292
     - path: src/barahai/rl/train.py
       hash: md5
       md5: 1fd36e23aea727be9c79e52614cc61e4
