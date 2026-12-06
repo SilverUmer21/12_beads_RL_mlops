@@ -1,0 +1,71 @@
+site_name: BarahAI
+site_description: Barah Goti (12 Beads) with a reinforcement-learning model and a full MLOps pipeline
+site_url: https://silverumer21.github.io/12_beads_RL_mlops/
+repo_url: https://github.com/SilverUmer21/12_beads_RL_mlops
+repo_name: SilverUmer21/12_beads_RL_mlops
+edit_uri: edit/main/docs/
+copyright: MIT license · SilverUmer21 and the BarahAI contributors
+
+docs_dir: docs
+exclude_docs: |
+  embercourt-*.md
+  architecture.py
+  pypi.md
+
+theme:
+  name: material
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - content.code.copy
+    - search.highlight
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: deep orange
+      accent: amber
+      toggle: { icon: material/weather-night, name: Dark mode }
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: deep orange
+      accent: amber
+      toggle: { icon: material/weather-sunny, name: Light mode }
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc: { permalink: true }
+  - pymdownx.details
+  - pymdownx.superfences
+  - pymdownx.snippets: { base_path: ["."], check_paths: true }
+
+validation:
+  links:
+    not_found: warn
+    anchors: warn
+
+nav:
+  - Home: index.md
+  - The game:
+      - Rules: guide/rules.md
+      - Rules engine: guide/engine.md
+      - Python package: guide/package.md
+  - The model:
+      - Data and training: guide/training.md
+      - Evaluation and promotion: guide/promotion.md
+      - Model card v3: model-cards/v3.md
+  - Production:
+      - Architecture: guide/architecture.md
+      - Serving: guide/serving.md
+      - CI/CD and AWS: guide/cicd.md
+      - Monitoring: guide/monitoring.md
+      - Disaster recovery: disaster-recovery.md
+      - Shadow report: shadow-report.md
+      - Load test: load-test.md
+  - Project:
+      - Project plan: PROJECT_PLAN.md
+      - Contributing: CONTRIBUTING.md

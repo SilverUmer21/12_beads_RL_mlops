@@ -8,7 +8,8 @@ in code: no image or audio files.
 ![Barah Goti mid-game: a chain capture in progress](docs/screenshot.png)
 
 **Play it live:** https://13-237-219-175.sslip.io · API docs: [/docs](https://13-237-219-175.sslip.io/docs) ·
-monitoring: [/grafana](https://13-237-219-175.sslip.io/grafana) (the server may be stopped outside demos)
+monitoring: [/grafana](https://13-237-219-175.sslip.io/grafana) (the server may be stopped outside demos) ·
+**documentation:** https://silverumer21.github.io/12_beads_RL_mlops/
 
 It also has a reinforcement learning agent with a full MLOps pipeline: versioned datasets
 (DVC), a repeatable training pipeline, experiment tracking and a model registry (MLflow)
@@ -299,6 +300,7 @@ Then open http://localhost (game), http://localhost/docs (API) and http://localh
 ---
 
 ## The rules
+<!-- --8<-- [start:rules] -->
 
 ### Board
 
@@ -372,6 +374,8 @@ side. A step is `c2-c3` and a capture chain is `a1xc3xc1xa1`.
 
 ---
 
+<!-- --8<-- [end:rules] -->
+
 ## Playing the game
 
 | Input | Action |
@@ -419,6 +423,7 @@ thinks.
 ---
 
 ## Engine design
+<!-- --8<-- [start:engine] -->
 
 - **Bitboards.** A position is two 25-bit Python ints. Move generation shifts whole
   bitboards per direction against precomputed masks: about 116k actions/s in pure
@@ -439,7 +444,7 @@ thinks.
 
 ### How it is verified
 
-- **Differential testing.** [`tests/reference.py`](tests/reference.py) is a
+- **Differential testing.** [`tests/reference.py`](https://github.com/SilverUmer21/12_beads_RL_mlops/blob/main/tests/reference.py) is a
   deliberately naive 2D-grid move generator that shares no code with the engine.
   The two must agree on every legal move in over 5,000 positions from random games,
   under each of the 4 capture-rule variants.
@@ -468,6 +473,8 @@ The ladder is ordered: each stronger bot clearly beats the one below it. Draws
 show up mostly between closer opponents, where neither side can force captures.
 
 ---
+
+<!-- --8<-- [end:engine] -->
 
 ## Autopsy of the legacy C++ version
 
