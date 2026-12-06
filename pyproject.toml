@@ -1,17 +1,41 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "barahai"
-version = "0.3.0"
-description = "Barah Goti (12 Beads): rules engine, bots, an RL agent and an MLOps pipeline"
-readme = "README.md"
+dynamic = ["version"]
+description = "Barah Goti (12 Beads): a fast rules engine, search bots and a Gymnasium environment for reinforcement learning"
+readme = "docs/pypi.md"
 requires-python = ">=3.10"
 license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "SilverUmer21" }]
+keywords = ["barah goti", "12 beads", "board game", "gymnasium", "reinforcement learning", "alpha-beta"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "Intended Audience :: Education",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Games/Entertainment :: Board Games",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
 dependencies = []
 
+[project.urls]
+Homepage = "https://github.com/SilverUmer21/12_beads_RL_mlops"
+Source = "https://github.com/SilverUmer21/12_beads_RL_mlops"
+Issues = "https://github.com/SilverUmer21/12_beads_RL_mlops/issues"
+"Play online" = "https://13-237-219-175.sslip.io"
+
 [project.optional-dependencies]
+# The Gymnasium environment, without PyTorch (self-play opponents need the rl extra).
+env = ["numpy>=1.26", "gymnasium>=1.0"]
+# Play a trained ONNX model as an opponent (make_agent("onnx:...") / "mcts100:...").
+onnx = ["numpy>=1.26", "onnxruntime>=1.18"]
 game = ["pygame-ce>=2.5", "numpy>=1.26"]
 dev = ["pytest>=8", "ruff>=0.17", "httpx>=0.28"]
 rl = [
@@ -38,6 +62,9 @@ serve = [
 
 [project.scripts]
 barahai = "barahai.game.app:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "barahai.__version__" }
 
 [tool.setuptools.packages.find]
 where = ["src"]

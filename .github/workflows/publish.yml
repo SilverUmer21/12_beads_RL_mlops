@@ -1,0 +1,122 @@
+name: Publish to PyPI
+
+# Builds the barahai package (rules engine, bots, Gymnasium environment) and publishes it.
+#
+#   * Run by hand (Actions > Publish to PyPI > Run workflow): publish to TestPyPI, to check
+#     the release before the real one.
+#   * Push a version tag, e.g.  git tag v0.4.0 && git push origin v0.4.0 : publish to PyPI
+#     and create a GitHub release with the same files.
+#
+# Uses PyPI trusted publishing: PyPI trusts this workflow through GitHub's OIDC token
+# (the same idea as the AWS sign-in), so there is no PyPI password or token anywhere.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and check the package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: The tag must match the package version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          VERSION=$(python -c "import re; print(re.search(r'__version__ = \"(.+)\"', open('src/barahai/__init__.py').read())[1])")
+          echo "tag ${GITHUB_REF_NAME}, package ${VERSION}"
+          test "${GITHUB_REF_NAME}" = "v${VERSION}"
+
+      - name: Build the wheel and the source archive
+        run: |
+          pip install build twine
+          python -m build
+          twine check --strict dist/*
+          ls -l dist
+
+      - name: Install the wheel in a clean environment and play a game
+        run: |
+          python -m venv /tmp/check
+          /tmp/check/bin/pip install "$(ls dist/*.whl)[env]"
+          cd /tmp
+          /tmp/check/bin/python - <<'EOF'
+          import sys
+          import gymnasium as gym
+          import barahai, barahai.rl
+          from barahai.agents import make_agent
+          from barahai.engine import GameState
+
+          s, bots = GameState.new(), [make_agent("alphabeta-d2", seed=1), make_agent("greedy", seed=2)]
+          while not s.is_terminal:
+              s = s.apply(bots[s.turn].act(s))
+          env = gym.make("barahai/BarahGoti-v0", opponents={"greedy": 1.0})
+          obs, _ = env.reset(seed=0)
+          assert obs.shape == (106,) and "torch" not in sys.modules
+          print("barahai", barahai.__version__, "ok:", s.result)
+          EOF
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/
+
+  testpypi:
+    name: Publish to TestPyPI
+    if: github.event_name == 'workflow_dispatch'
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: testpypi
+      url: https://test.pypi.org/project/barahai/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          repository-url: https://test.pypi.org/legacy/
+
+  pypi:
+    name: Publish to PyPI
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/barahai/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
+
+  release:
+    name: GitHub release
+    needs: pypi
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+      - name: Create the release with the package files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "barahai $GITHUB_REF_NAME" --generate-notes

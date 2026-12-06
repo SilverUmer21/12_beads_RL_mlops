@@ -39,6 +39,24 @@ jobs:
       - name: Check the DVC pipeline definition
         run: dvc dag
 
+  package:
+    name: Build the Python package
+    # The same build and checks the Publish workflow runs, so a broken package is caught
+    # in the pull request and not on release day.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Build and check
+        run: |
+          pip install build twine
+          python -m build
+          twine check --strict dist/*
+
   benchmark:
     name: Engine speed benchmark
     # Fails if the rules engine is more than 10% slower than on main. Both are measured

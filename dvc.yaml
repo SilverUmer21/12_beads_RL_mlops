@@ -67,6 +67,7 @@ stages:
     deps:
       - src/barahai/rl/pretrain.py
       - src/barahai/rl/policy.py
+      - src/barahai/rl/spaces.py
       - src/barahai/rl/features.py
       - data/labelled
     params:
@@ -88,6 +89,7 @@ stages:
       - src/barahai/rl/anchored_ppo.py
       - src/barahai/rl/env.py
       - src/barahai/rl/policy.py
+      - src/barahai/rl/spaces.py
       - src/barahai/rl/features.py
       - models/pretrained.pt
     params:
