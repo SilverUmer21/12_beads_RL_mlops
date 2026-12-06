@@ -31,7 +31,8 @@ traffic, with no risk to the player, before deciding which to keep.
 
 To fill in from `scripts/shadow_report.py` after the games are played.
 
-![Grafana dashboard during the games](shadow-grafana.png)
+<!-- Add the Grafana screenshot as docs/shadow-grafana.png, then replace this line with:
+![Grafana dashboard during the games](shadow-grafana.png) -->
 
 ## Conclusion
 

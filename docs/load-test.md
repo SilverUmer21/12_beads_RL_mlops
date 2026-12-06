@@ -1,6 +1,6 @@
 # Load test (k6)
 
-How the inference API behaves under load. Script: [`scripts/loadtest.js`](../scripts/loadtest.js).
+How the inference API behaves under load. Script: [`scripts/loadtest.js`](https://github.com/SilverUmer21/12_beads_RL_mlops/blob/main/scripts/loadtest.js).
 
 ## Method
 
