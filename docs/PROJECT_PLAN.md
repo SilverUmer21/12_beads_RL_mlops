@@ -25,7 +25,7 @@ Last updated: November 2026.
 
 ## 1. Where the project stands
 
-**Already built** (see the main [README](../README.md)):
+**Already built** (see the main [README](https://github.com/SilverUmer21/12_beads_RL_mlops/blob/main/README.md)):
 
 - A pure-Python rules engine with bitboards, a fixed space of 201 atomic actions,
   `action_mask()`, immutable states and the 8 board symmetries.

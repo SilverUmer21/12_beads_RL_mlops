@@ -1,0 +1,56 @@
+name: Docs
+
+# Builds the documentation site (MkDocs Material, mkdocs.yml) and publishes it to GitHub
+# Pages: https://silverumer21.github.io/12_beads_RL_mlops/
+# Pull requests only build it (strict: a broken link fails the check); main also deploys.
+
+on:
+  push:
+    branches: [main]
+    paths: [docs/**, mkdocs.yml, README.md, .github/workflows/docs.yml]
+  pull_request:
+    paths: [docs/**, mkdocs.yml, README.md, .github/workflows/docs.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Build the site (strict)
+        env:
+          NO_MKDOCS_2_WARNING: "1"
+        run: |
+          pip install "mkdocs-material==9.8.2"
+          mkdocs build --strict
+
+      - uses: actions/upload-pages-artifact@v5
+        if: github.event_name != 'pull_request'
+        with:
+          path: site/
+
+  deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - id: pages
+        uses: actions/deploy-pages@v5

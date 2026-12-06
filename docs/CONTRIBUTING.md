@@ -1,7 +1,7 @@
 # Contributing to BarahAI
 
 This guide gets you from zero to your first merged pull request, then lists the open
-tasks you can pick up. Read the [README](../README.md) first for what the project is.
+tasks you can pick up. Read the [README](https://github.com/SilverUmer21/12_beads_RL_mlops/blob/main/README.md) first for what the project is.
 
 ## 1. One-time setup
 

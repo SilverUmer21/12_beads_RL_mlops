@@ -1,44 +1,49 @@
-# BarahAI · Barah Goti (12 Beads)
+# BarahAI
 
-Barah Goti (بارہ گوٹی, "twelve beads"), also called Bara Tehni, 12 Guti or Baro Guti, is the
-village board game of Punjab, Sindh, Bihar and Bengal, rebuilt in Python. It has a
-rules engine, three computer opponents and a pygame desktop client drawn entirely
-in code: no image or audio files.
+Barah Goti (بارہ گوٹی, "twelve beads") is a capture game played on a 5 × 5 grid of lines,
+often drawn in the dust or chalked on a floor in villages across Punjab, Sindh, Bihar and
+Bengal. You may know it as Bara Tehni, 12 Guti or Baro Guti. Each side has twelve
+beads, you take by jumping like in draughts, and you keep jumping if you can.
 
-![Barah Goti mid-game: a chain capture in progress](docs/screenshot.png)
+This repository has a rules engine for the game, a neural network that plays it, and the
+machinery around that network: versioned data, a training pipeline, a model registry, a
+statistical test that decides when a new model may replace the old one, and a server on AWS
+that plays real people and keeps an eye on how the model does.
 
-**Play it live:** https://13-237-219-175.sslip.io · API docs: [/docs](https://13-237-219-175.sslip.io/docs) ·
-monitoring: [/grafana](https://13-237-219-175.sslip.io/grafana) (the server may be stopped outside demos)
+<p align="center">
+  <img src="docs/screenshot.png" width="74%" alt="The web game on a laptop: Sun to move, nine beads against ten">
+  <img src="docs/screenshot-mobile.png" width="21.5%" alt="The same game on a phone">
+</p>
 
-It also has a reinforcement learning agent with a full MLOps pipeline: versioned datasets
-(DVC), a repeatable training pipeline, experiment tracking and a model registry (MLflow)
-in [Phase 1](#phase-1-the-mlops-pipeline), and a containerised inference server deployed
-on AWS by GitHub Actions in [Phase 2](#phase-2-serving-containers-and-cicd). The
-[project plan](docs/PROJECT_PLAN.md) has the research, decisions and roadmap.
+You can play it at **https://13-237-219-175.sslip.io**. The server is switched off between
+demos to save money, so the link may not answer. The longer write-up lives at
+https://silverumer21.github.io/12_beads_RL_mlops/, and the API is self-documented at
+[/docs](https://13-237-219-175.sslip.io/docs) with live dashboards at
+[/grafana](https://13-237-219-175.sslip.io/grafana).
 
-This folder replaces the old C++/SFML version in [`SilverUmer21/twelve_beads`](https://github.com/SilverUmer21/twelve_beads)
-(see [what was wrong with it](#autopsy-of-the-legacy-c-version)).
+The project started as a rewrite of an old C++/SFML version
+([`SilverUmer21/twelve_beads`](https://github.com/SilverUmer21/twelve_beads)) that had too
+many bugs to fix; the list is [at the end](#autopsy-of-the-legacy-c-version).
 
 ```
-barahai/
-├── src/barahai/
-│   ├── engine/     rules engine: pure Python, zero dependencies
-│   ├── agents/     Random, Greedy (rule-based), Alpha-beta search
-│   ├── game/       pygame-ce client: art, sound, app, search worker
-│   ├── data/       pipeline stages: generate, preprocess, relabel, puzzles
-│   ├── rl/         features, Gymnasium env, policy, pretrain, PPO, evaluate, register, gate
-│   ├── inference.py, search.py   torch-free model player and network-guided search
-│   └── serve/      FastAPI inference server and the web page
-├── params.yaml     every pipeline setting
-├── dvc.yaml        the pipeline: 8 stages, reproducible with `dvc repro`
-├── Dockerfile, compose.yaml, deploy/   container image and the service stack
-├── infra/aws.yaml  the AWS infrastructure (CloudFormation)
-├── .github/workflows/   CI, Deploy, Diagram
-├── tests/          71 tests incl. differential tests against a naive engine
-└── scripts/arena.py   bot-vs-bot tournaments and an engine speed check
+src/barahai/
+  engine/        the rules, as bitboards; pure Python, no dependencies
+  agents/        random, greedy and alpha-beta bots
+  data/          dataset stages: generate games, encode, relabel, build puzzles
+  rl/            features, Gymnasium environment, network, pretraining, PPO, evaluation, SPRT
+  serve/         FastAPI server and the Embercourt web page
+  game/          a pygame desktop client
+params.yaml      every setting the pipeline reads
+dvc.yaml         the pipeline (8 stages, `dvc repro`)
+Dockerfile, compose.yaml, deploy/    the image and the services around it
+infra/aws.yaml   the AWS setup, as one CloudFormation template
+.github/workflows/   CI, Deploy, Ops, Drift check, Publish to PyPI, Docs, Diagram
+tests/           93 tests, including a naive second engine to check the real one against
 ```
 
-## Quick start
+## Getting started
+
+Clone the repository, then:
 
 ```bash
 python -m venv .venv
@@ -50,71 +55,100 @@ python -m venv .venv
 .venv\Scripts\python -m barahai.game
 ```
 
-Run the tests with `.venv\Scripts\python -m pytest`, and bot tournaments with
-`.venv\Scripts\python scripts\arena.py random greedy alphabeta-d2 alphabeta-d4`.
+That opens the desktop client. `.venv\Scripts\python -m pytest` runs the tests, and
+`.venv\Scripts\python scripts\arena.py random greedy alphabeta-d2 alphabeta-d4` runs a
+tournament between the bots.
 
----
+If you only want the engine and the Gymnasium environment, they are on PyPI:
 
-## Phase 1: the MLOps pipeline
+```bash
+pip install "barahai[env]"
+```
 
-### The dataset problem, and how it is solved
+```python
+import gymnasium as gym
+import barahai.rl  # registers barahai/BarahGoti-v0
 
-Reinforcement learning has no dataset to download: the agent learns by playing. To get
-versioned raw and processed data, and to make training faster, the project **generates
-its own expert dataset**. Two alpha-beta searchers (depth 3) play 10,000 games, and every
-move they choose is recorded. The network first learns to copy those moves (supervised
-pretraining), then improves beyond them by playing with Maskable PPO. This is the same
-recipe AlphaGo used: learn from expert games, then improve through play.
+env = gym.make("barahai/BarahGoti-v0", opponents={"alphabeta-d2": 1.0})
+```
 
-| Requirement | Implementation |
+The environment needs numpy and gymnasium and nothing else. PyTorch is only imported if
+you ask for a self-play opponent. The PyPI page is [`docs/pypi.md`](docs/pypi.md).
+
+## Training the model (Phase 1)
+
+Reinforcement learning has no dataset to download, because the agent is supposed to learn
+by playing. Starting from random play is slow, though, so the project makes its own expert
+data first. Two alpha-beta searchers play 10,000 games against each other and every move
+they choose is recorded. The network learns to copy those moves, and that gives it a
+reasonable game before any self-play starts. AlphaGo began the same way.
+
+| Course requirement | Where it is |
 |---|---|
 | Raw dataset | `data/raw/games.jsonl`: 10,000 expert games, 583,601 moves |
-| Processed dataset | `data/processed/{train,val}.npz`: 392,148 positions, split **by game** (9,000 / 1,000) so no game leaks into validation |
-| Test set | `data/puzzles.jsonl`: 291 positions from validation games where a depth-4 search finds one clearly best move |
-| Versioning | DVC tracks all three datasets and the models; storage on AWS S3 (`dvc push` / `dvc pull`) |
-| Preprocessing ("tokenization") | Each board becomes a 106-number vector from the mover's side; each of the 201 possible atomic moves has a fixed id, like a vocabulary |
-| Training | Behaviour cloning on the expert moves, then Maskable PPO against a mix of bots and a frozen copy of itself |
-| Validation | Accuracy on held-out games, win/draw/loss against 4 opponents, puzzle accuracy |
-| Repeatable runs | `dvc.yaml` + `params.yaml`: `dvc repro` reruns only the stages whose code, data or settings changed |
-| Experiment tracking | MLflow logs parameters, per-epoch and per-rollout metrics, and artifacts for every stage |
-| Model registry | MLflow Model Registry: the ONNX policy is registered as `barahai-policy`, tagged with git commit, data hash and scores; a promotion rule assigns the `champion` or `challenger` alias |
-
-### Pipeline
+| Processed dataset | `data/processed/{train,val}.npz`: 392,148 positions, split by game (9,000 / 1,000) so no game appears on both sides |
+| Test set | `data/puzzles.jsonl`: positions from validation games where a deep search finds one clearly best move |
+| Versioning | DVC tracks the datasets and the models; the remote is an S3 bucket |
+| Preprocessing | A board becomes 106 numbers seen from the side to move. Each of the 201 possible single moves has a fixed id, which works like a vocabulary |
+| Training | Supervised pretraining on the expert moves, then (optionally) Maskable PPO |
+| Validation | Accuracy on held-out games, results against four bots, the puzzle suite |
+| Repeatable runs | `dvc repro` reruns only the stages whose code, data or settings changed |
+| Experiment tracking | MLflow logs parameters, metrics and artifacts for every stage |
+| Model registry | MLflow registers each ONNX model as `barahai-policy` with its git commit and data hash; the `champion` alias marks the one being served |
 
 ```
-generate ──► preprocess ──► pretrain ──► train ──► evaluate ──► register
-   │                                                   ▲
-   └──────► puzzles ───────────────────────────────────┘
+generate ──► preprocess ──► relabel ──► pretrain ──► train ──► evaluate ──► register
+   │                                                              ▲
+   └──────► puzzles ──────────────────────────────────────────────┘
 ```
 
-| Stage | What it does | Output |
-|---|---|---|
-| `generate` | 10,000 alpha-beta games on 8 processes; 2-8 random opening moves and 3% random moves for variety (random moves are never used as labels) | `data/raw/games.jsonl` |
-| `preprocess` | Encodes every expert decision with 2+ legal moves; label = expert move, value = final result for the mover | `data/processed/` |
-| `puzzles` | Scores every move of 6,000 validation positions with a depth-4 search; keeps the decisive ones | `data/puzzles.jsonl` |
-| `pretrain` | Supervised learning: cross-entropy on the masked policy + MSE on the value head | `models/pretrained.pt` |
-| `train` | Maskable PPO from the pretrained weights, 3M steps, 16 environments in parallel processes; self-play snapshot refreshed every 250k steps | `models/policy.{zip,pt,onnx}` |
-| `evaluate` | 100 games vs each opponent (both colours, seeded random openings) with the ONNX model, plus the puzzle suite | `reports/eval.json` |
-| `register` | Logs the ONNX model to MLflow, registers a new version, tags it, applies the promotion rule | `reports/registry.json` |
+| Stage | What it does |
+|---|---|
+| `generate` | 10,000 alpha-beta games on 8 processes, with 2-8 random opening moves and 3% random moves for variety (random moves are never used as labels) |
+| `preprocess` | Encodes every decision that had at least two legal moves |
+| `relabel` | Re-scores 233,000 positions with a depth-5 search, so the network learns the value of every move and not only the one that was played |
+| `puzzles` | Keeps the positions where one move is clearly best |
+| `pretrain` | Cross-entropy on the masked policy plus MSE on the value head, with all 8 rotations and reflections of each position |
+| `train` | Maskable PPO from the pretrained weights. Currently set to 0 steps, for the reason below |
+| `evaluate` | A fixed opening book against each bot, colours swapped, with Elo and 95% intervals |
+| `register` | Logs the model to MLflow and runs the promotion test against the champion |
 
-### Results (version 1, `champion`)
+### What worked and what didn't
 
-| Opponent | Win | Draw | Loss | Score |
-|---|--:|--:|--:|--:|
-| Random | 99% | 1% | 0% | 0.995 |
-| Greedy (rule-based) | 76% | 24% | 0% | 0.880 |
-| Alpha-beta depth 2 | 27% | 68% | 5% | 0.610 |
-| Alpha-beta depth 3 (never trained against) | 18% | 71% | 11% | 0.535 |
+The first version was trained on depth-3 labels and then 3M steps of PPO, and solved 62% of
+the puzzles with the network alone. Two changes made most of the difference after that: labels from a deeper (depth-5) search, and showing every position in all 8 of
+its symmetric forms.
 
-* Pretraining: 78.2% accuracy at predicting the expert's move on held-out games (41 s).
-* Puzzle accuracy: 63.9% of 291 decisive positions.
-* Training speed: 2,347 steps/s. Measured on 8 cores: 16 environments in subprocesses
-  2,370 steps/s, 8 in subprocesses 1,954, 8 in one process 1,698.
+PPO was the surprise. Version 2 added a KL penalty to keep PPO close to the pretrained
+policy, a value-head warm-up, a zero-sum reward and harder opponents. It still came out
+worse than the network it started from. Over 400 games with both sides searching,
+pretraining alone beat pretraining plus PPO by 30 Elo (95% interval +15 to +44) and solved
+88% of the puzzles against 77%. PPO had learned to beat the specific bots in its training
+mix and lost general move quality on the way. So `train.total_timesteps` is now 0, and
+version 3 is the pretrained network on its own, registered and promoted through the same
+pipeline.
 
-Score = (wins + draws / 2) / games. Promotion gate: score against alpha-beta depth 2 plus
-puzzle accuracy must beat the current champion.
+| | v1 | v2 (with PPO) | v3 (champion) |
+|---|--:|--:|--:|
+| Puzzles solved, network only (197 depth-6 puzzles) | 61.9% | 77.2% | 87.8% |
+| Puzzles solved, with search | 73.6% | 84.3% | 91.9% |
+| Score against alpha-beta depth 3, with search | 0.528 | 0.568 | 0.608 |
 
-### Run it
+When it plays, the network guides a 100-simulation tree search. Against the bots
+(200 games each, colours swapped):
+
+| Opponent | Score | Elo difference (95% interval) |
+|---|--:|--:|
+| Greedy | 0.858 | +312 (+276, +354) |
+| Alpha-beta depth 2 | 0.625 | +89 (+67, +111) |
+| Alpha-beta depth 3 | 0.608 | +76 (+56, +96) |
+| Alpha-beta depth 4 | 0.533 | +23 (+1, +45) |
+
+Without the search, the network alone scores 0.43-0.47 against the same alpha-beta bots.
+It knows which moves look good; the search is what checks them. Each version has a model
+card in [`docs/model-cards`](docs/model-cards).
+
+To rerun the pipeline:
 
 ```bash
 .venv\Scripts\python -m pip install -e .[game,dev,rl]
@@ -129,153 +163,100 @@ puzzle accuracy must beat the current champion.
 .venv\Scripts\mlflow server --backend-store-uri sqlite:///mlflow.db --port 5000
 ```
 
-`dvc pull` downloads the datasets and models from S3 (needs AWS access); without it,
-`dvc repro` regenerates everything from scratch in about 30 minutes on 8 cores. Change any
-value in `params.yaml` and `dvc repro` reruns only what depends on it. Compare runs with
-`dvc exp run -S train.init=scratch` and `dvc metrics diff`, or in the MLflow UI at
-http://127.0.0.1:5000. Play against the trained model with
-`.venv\Scripts\python scripts\arena.py onnx:models/policy.onnx alphabeta-d3`.
+`dvc pull` needs read access to the S3 bucket. Without it, `dvc repro` builds everything
+from scratch; the slow part is the depth-5 relabelling. Change a value in `params.yaml` and
+only the stages that depend on it run again. `dvc metrics diff` and the MLflow UI at
+http://127.0.0.1:5000 compare runs.
 
----
+### When a new model may replace the champion
 
-## Phase 2: serving, containers and CI/CD
+A few hundred games are not enough to tell a 1% improvement from luck, so comparing two
+scores against a threshold lets noise make the call. The register stage runs a sequential
+probability ratio test instead ([`src/barahai/rl/sprt.py`](src/barahai/rl/sprt.py)), the
+same test Stockfish uses to accept changes:
 
-### Architecture
+* The two models play pairs of games: each opening twice, with colours swapped. Scoring per
+  pair (0, ¼, ½, ¾ or 1) cancels most of the luck of the opening.
+* After every 4 pairs the log-likelihood ratio is updated, for "at least 40 normalized Elo
+  stronger" against "not stronger".
+* The match stops at +2.89 (promote) or -2.25 (keep the champion). That is a 5% chance of
+  promoting a model that isn't better and a 10% chance of missing one that is. After 300
+  pairs with no decision, the champion stays.
+* Games run on 8 workers, but pairs are counted in the order they were started. Counting
+  them as they finish would favour short games, and long games are mostly draws.
 
-![BarahAI cloud architecture](docs/architecture.png)
+The tests check the formulas, simulate the error rates, and make sure
+a model playing itself is never promoted.
 
-The diagram is code ([`docs/architecture.py`](docs/architecture.py)); the *Diagram* workflow
-re-renders it whenever it changes.
+| Promotion | Games | LLR | Score | Elo (95% interval) | Valid? |
+|---|--:|--:|--:|--:|---|
+| v3 over v2 | 128 | 3.22 | 0.563 | +44 (+17, +70) | Yes |
+| v2 over v1 | 184 | 3.09 | 0.541 | +28 (+9, +48) | No: v1 had been exported without its value head, so its search was playing blind |
 
-* **Training (laptop):** the DVC pipeline produces the datasets and models, logs every run
-  to MLflow and registers each new model. `dvc push` stores data and models in S3.
-* **CI (GitHub Actions, every push):** lint, 71 tests, the model gate (the served champion
-  must still solve the puzzle suite), then the Docker image is built and the whole Compose
-  stack is started and smoke-tested through the proxy.
-* **CD (after CI passes on `main`, with a manual approval):** GitHub signs in to AWS with
-  OIDC (no stored keys), pulls the registered serving models from S3 with DVC, builds the
-  image, pushes it to ECR, and tells the EC2 instance to roll it out through SSM (no SSH
-  port). It finishes by calling the live health endpoint.
-* **Serving (one EC2 instance, Docker Compose):** Caddy (HTTPS, automatic certificates),
-  the FastAPI server, Prometheus and Grafana.
+When v1 got its value head back, it beat v2 by 20 Elo over 400 games, and v3 is about level
+with it (+7, interval -8 to +21). The registry carries a note on version 2 saying so.
+Version 3 is the champion, and version 2 runs beside it as the shadow model.
 
-### Inference server
+## Serving it (Phase 2)
 
-FastAPI + ONNX Runtime ([`src/barahai/serve/app.py`](src/barahai/serve/app.py)), no PyTorch in
-the image. The API is stateless: each request carries the moves played so far and the
-server replays them with the rules engine, so it can restart or scale without losing games.
+![How the pieces fit together on AWS](docs/architecture.png)
+
+The diagram is generated from [`docs/architecture.py`](docs/architecture.py), and a
+workflow redraws it whenever that file changes.
+
+The server is FastAPI with ONNX Runtime ([`src/barahai/serve/app.py`](src/barahai/serve/app.py));
+PyTorch is not in the image. It keeps no game state. Every request carries the moves played
+so far and the server replays them with the rules engine, so a restart loses nothing.
 
 | Endpoint | What it does |
 |---|---|
-| `GET /` | Web page: play against the model, with an evaluation bar |
-| `POST /api/move` | The model's move: network only (`policy`) or network-guided search (`search`) |
-| `POST /api/analyse` | Who is winning (evaluation bar) and the model's top moves |
+| `GET /` | The game |
+| `POST /api/move` | The model's move, from the network alone (`policy`) or with search (`search`) |
+| `POST /api/analyse` | Who is winning, for the evaluation bar, and the model's top moves |
 | `POST /api/state` | Board, side to move, legal moves, result |
-| `POST /api/games` | Record a finished game (validated by replaying it), with an optional player name |
-| `GET /api/games/{id}` | A recorded game, move by move (the page's replay viewer) |
-| `GET /api/leaderboard` | Named players' results against each model version |
-| `GET /api/stats` | Results per model version |
+| `POST /api/games` | Records a finished game after replaying it to check it is legal |
+| `GET /api/games/{id}` | A recorded game, for the replay viewer |
+| `GET /api/leaderboard`, `GET /api/stats` | Results by player and by model version |
 | `GET /api/shadow` | How often the shadow model agrees with the champion |
-| `GET /api/health`, `GET /api/model` | Health check and loaded model versions |
-| `GET /metrics` | Prometheus metrics |
-| `GET /docs` | Interactive API documentation |
+| `GET /api/quality` | How well each model's win estimate matched the real results (Brier score, calibration error) |
+| `GET /api/health`, `GET /api/model` | Health check and the loaded model versions |
+| `GET /metrics`, `GET /docs` | Prometheus metrics and the interactive API docs |
 
-**Shadow deployment.** The image carries two models: the champion answers every request,
-and the shadow model (the previous champion, or a registered challenger) scores the same
-position **after the response is sent**, so it never slows the player down. Whether they
-agree and how long each took are exported as metrics, so a new model is compared with the
-old one on real games before anyone relies on it. Results: [docs/shadow-report.md](docs/shadow-report.md).
+The image carries two models. The champion answers every request. The shadow model looks at
+the same position after the response has gone out, so it never slows the game down, and the
+server records whether the two agreed and how long each took. A new model gets compared
+with the old one on real games before anyone relies on it. Results so far:
+[docs/shadow-report.md](docs/shadow-report.md).
 
-**Load test:** k6 script and results in [docs/load-test.md](docs/load-test.md).
-CI also runs an engine speed benchmark ([`scripts/benchmark.py`](scripts/benchmark.py)) and
-fails if a change makes the rules engine more than 10% slower than `main`.
+When a game is recorded, both models also rate every position in it, and those ratings are
+checked against who actually won. Offline evaluation says how a model does against bots;
+this says how well it reads games that real people play.
 
-### Containers
+Every ONNX export is compared with the PyTorch model on 64 random inputs, and the export
+fails if they disagree. A [k6 load test](docs/load-test.md) measured the server under 10 concurrent
+players, and CI fails any change that makes the rules engine more than 10% slower than `main`.
 
-* [`Dockerfile`](Dockerfile): two stages (install into a virtual environment, then copy
-  only that and the model into a clean `python:3.12-slim` image), non-root user, health
-  check, model version and git commit as image labels.
-* [`compose.yaml`](compose.yaml): `api` and `caddy` always; `prometheus` and `grafana` in the
-  `monitoring` profile. Health checks, start order on health, memory limits, named volumes.
-* Grafana is provisioned from files ([`deploy/grafana`](deploy/grafana)): move latency per
-  model, moves per minute, shadow agreement rate, game results, HTTP traffic.
+### Containers and delivery
 
-### Model versions 2 and 3
+The [`Dockerfile`](Dockerfile) has two stages: dependencies are installed into a virtual
+environment, and only that environment and the model are copied into a clean
+`python:3.12-slim` image that runs as a non-root user. [`compose.yaml`](compose.yaml) runs
+the API behind Caddy, which gets the HTTPS certificate, with Prometheus and Grafana in a
+`monitoring` profile. The Grafana dashboards are provisioned from
+[`deploy/grafana`](deploy/grafana).
 
-Research on the Phase 1 training found the depth-3 teacher capped the model's strength
-and that PPO could make it forget its pretraining. The changes since version 1:
+Every push runs CI: lint, the tests, a gate that the served model still solves the puzzle
+suite, the engine benchmark, and a build of the whole Compose stack that is then
+smoke-tested through the proxy. `main` is protected, so changes arrive through pull
+requests that pass CI.
 
-1. **Deeper teacher:** 233,000 positions re-scored by a depth-5 search; the network learns
-   the score of every move (soft targets), not only the move that was played.
-2. **8-fold symmetry augmentation:** every position is also shown rotated and mirrored.
-3. **Anchored PPO (version 2):** a decaying KL penalty keeps PPO close to the pretrained
-   policy, the first updates train only the value head, the reward is zero-sum (+1/0/-1),
-   and the opponents are harder (alpha-beta depth 2-3 and past versions of itself).
-4. **Search at play time:** the network guides a 100-simulation tree search when it plays.
-5. **Fairer evaluation:** a fixed opening book played with colours swapped, Elo with 95%
-   intervals, and promotion decided by a statistical test (below).
+After CI passes on `main`, the Deploy workflow waits for a person to approve it. It signs
+in to AWS with GitHub's OIDC token (no stored keys), pulls the serving models from S3 with
+DVC, builds the image, pushes it to ECR and tells the EC2 instance to roll it out through
+SSM, so there is no SSH port open. If the new containers fail to start, or the site stops
+answering after the rollout, the previous image goes back automatically.
 
-**What the ablation showed.** Fixed 400-game matches (colours swapped, both sides
-searching) found that **PPO made the network weaker**: pretraining alone beats
-pretraining + PPO by **+30 Elo** (+15, +44) and solves 88% of the puzzles instead of 77%.
-PPO raised the network's score against the alpha-beta bots it trained against, but lost
-general move quality. So the pipeline now skips PPO (`train.total_timesteps: 0`), and
-**version 3 is the pretrained network**, registered and promoted through the same stages.
-
-| | v1 | v2 (+ PPO) | **v3 (current champion)** |
-|---|--:|--:|--:|
-| Puzzle accuracy (197 depth-6 puzzles), network only | 61.9% | 77.2% | **87.8%** |
-| Puzzle accuracy, with search | 73.6% | 84.3% | **91.9%** |
-| Score vs alpha-beta depth 3, with search | 0.528 | 0.568 | **0.608** |
-
-Version 3 with search against each bot (200 games each, colours swapped):
-
-| Opponent | Score | Elo difference (95% interval) |
-|---|--:|--:|
-| Greedy | 0.858 | +312 (+276, +354) |
-| Alpha-beta depth 2 | 0.625 | +89 (+67, +111) |
-| Alpha-beta depth 3 | 0.608 | +76 (+56, +96) |
-| Alpha-beta depth 4 | 0.533 | +23 (+1, +45) |
-
-Without search the network alone is weaker than alpha-beta depth 2-4 (scores 0.43-0.47):
-the search is what turns its move preferences into strong play. Each version has a model
-card in [`docs/model-cards`](docs/model-cards).
-
-### Promotion by a statistical test (SPRT)
-
-A new model only replaces the champion when a head-to-head match gives enough evidence
-that it is stronger. Comparing two scores against a threshold would let noise decide:
-with a few hundred games, a model can look 1-2% better by luck alone. The register stage
-therefore runs a **sequential probability ratio test** ([`src/barahai/rl/sprt.py`](src/barahai/rl/sprt.py)),
-the method Stockfish's testing framework (Fishtest) uses:
-
-* The candidate and the champion play **game pairs**: each opening twice, colours swapped.
-  Pair results are counted as pentanomial frequencies (0, ¼, ½, ¾ or 1 per pair), which
-  cancels most of the luck of the opening.
-* Every 4 pairs the log-likelihood ratio of H1 "at least +40 normalized Elo stronger"
-  against H0 "not stronger" is updated (Van den Bergh's closed form, as in Fishtest).
-* The match stops when the LLR crosses **+2.89** (promote) or **-2.25** (keep the
-  champion): α = 5% chance of promoting a model that is not stronger, β = 10% chance of
-  missing one that is. After 300 pairs without a decision, the champion stays.
-* Pairs are counted strictly in order, never in the order the 8 parallel workers finish,
-  so long drawn games are not under-counted when the test stops.
-* Tests check the formulas, the in-order counting, and the error rates by simulation
-  (an equal-strength model is promoted at most ~5% of the time), and that a model
-  playing itself is never promoted.
-
-**Promotion history:**
-
-| Promotion | Games | LLR | Score | Elo difference (95% interval) | LOS | Valid? |
-|---|--:|--:|--:|--:|--:|---|
-| v3 over v2 | 128 (64 pairs) | 3.22 | 0.563 | +44 (+17, +70) | 99.95% | Yes |
-| v2 over v1 | 184 (92 pairs) | 3.09 | 0.541 | +28 (+9, +48) | 99.8% | **No**: v1 was exported without its value head, so its search had no evaluation |
-
-A fair rematch of v2 against v1 (value head restored, 400 games) gave **v1 +20 Elo**
-(+8, +32), and v3 against that v1 gives +7 Elo (-8, +21): v3 is clearly better than v2 and
-about as strong as v1. The correction is recorded as a note on version 2 in the registry.
-Version 3 is the `champion`; version 2 runs as the shadow model.
-
-### Run the service locally
+To run the same stack locally:
 
 ```bash
 .venv\Scripts\dvc pull models/serve
@@ -284,21 +265,35 @@ Version 3 is the `champion`; version 2 runs as the shadow model.
 docker compose --profile monitoring up -d --build
 ```
 
-Then open http://localhost (game), http://localhost/docs (API) and http://localhost/grafana.
+Then open http://localhost, http://localhost/docs and http://localhost/grafana.
 
-### Deploy to AWS
+To deploy your own copy, create a stack from [`infra/aws.yaml`](infra/aws.yaml) in
+CloudFormation (EC2 instance, Elastic IP with a free `sslip.io` hostname, ECR repository,
+backup bucket, GitHub OIDC roles), copy its outputs into the repository variables the
+workflows read (`AWS_REGION`, `AWS_DEPLOY_ROLE_ARN`, `AWS_CI_ROLE_ARN`,
+`ECR_REPOSITORY_URI`, `EC2_INSTANCE_ID`, `SITE_ADDRESS`, `BACKUP_BUCKET`), and merge to
+`main`.
 
-1. Create the stack from [`infra/aws.yaml`](infra/aws.yaml) in CloudFormation. It creates
-   the EC2 instance, an Elastic IP with a free `sslip.io` HTTPS hostname, the ECR
-   repository and the GitHub OIDC roles.
-2. Copy its outputs into the repository variables `AWS_REGION`, `AWS_DEPLOY_ROLE_ARN`,
-   `AWS_CI_ROLE_ARN`, `ECR_REPOSITORY_URI`, `EC2_INSTANCE_ID` and `SITE_ADDRESS`.
-3. Merge to `main`: CI runs, then the Deploy workflow waits for approval in the
-   `production` environment and rolls out.
+### Keeping it running
 
----
+Grafana shows move latency per model, moves per minute, the shadow agreement rate, game
+results and HTTP traffic.
+
+The games database is backed up to S3 every night and the server's disk is snapshotted
+every day. Once a week the Drift check workflow takes the latest backup and compares the
+positions people actually reach with the positions the model was trained on (PSI per
+feature). If they have drifted apart, it opens an issue so someone can decide whether to
+retrain. Retraining is left to a person on purpose: a new model still has to pass the
+SPRT, CI and the deploy approval.
+
+The Ops workflow turns the runbook into buttons: back up now, roll back to the previous
+image, and two drills. In the restore drill the site was down for 18 seconds and all 16
+recorded games came back. In the rollback drill a deploy of an image that does not exist
+was rolled back without the site going down. Details and the recovery table are in
+[docs/disaster-recovery.md](docs/disaster-recovery.md).
 
 ## The rules
+<!-- --8<-- [start:rules] -->
 
 ### Board
 
@@ -319,6 +314,8 @@ neighbours. The other points (**weak points**) connect only orthogonally.
   1  o───·───o───·───o
      a   b   c   d   e
 ```
+
+The web game calls the two sides Sun (carnelian) and Moon (turquoise).
 
 ### Play (the BarahAI standard ruleset)
 
@@ -370,55 +367,10 @@ a `STOP` action ends a chain early.
 Files `a`-`e` run left to right and ranks `1`-`5` bottom to top, from Carnelian's
 side. A step is `c2-c3` and a capture chain is `a1xc3xc1xa1`.
 
----
+<!-- --8<-- [end:rules] -->
 
-## Playing the game
-
-| Input | Action |
-|---|---|
-| Click a bead, then a glowing point | Move (or drag the bead there) |
-| Red ring on a point / around a bead | Capture landing spot / the bead you would take |
-| Pulsing brass ring | A capture is available, so one of these beads must jump |
-| `N` / `U` or `Ctrl+Z` / `H` | New game / take back your last turn / hint |
-| `M` / `S` / `L` / `Esc` | Sound on-off / save / load (`~/.barahai/saved_game.json`) / deselect |
-
-**Modes:** vs Computer (pick your colour), Two players (hotseat), Watch computers.
-
-**Computer levels**
-
-| Level | Engine | Notes |
-|---|---|---|
-| Naya (beginner) | Greedy, 30 % random moves | Grabs beads, avoids hanging its own, makes mistakes |
-| Khiladi (player) | Alpha-beta, 3 turns | Deterministic for a given seed |
-| Ustad (master) | Alpha-beta, iterative deepening, 1 s | As deep as the clock allows |
-
-### The Chiniot board
-
-The look is based on Chiniot (Punjab) sheesham-wood furniture with brass inlay:
-
-- **Board.** Lacquered sheesham wood made from fractal noise, brass inlay lines in
-  a routed groove, a band of brass diamonds with *khatim* (eight-pointed star)
-  corner medallions, and a brass jali lattice behind it.
-- **Beads.** Carnelian (*aqeeq*) and Persian turquoise (*feroza*). Each is shaded
-  per pixel as a real dome: diffuse, specular and Fresnel lighting. Carnelian also
-  transmits light, glowing from inside and casting orange light on the wood.
-  Turquoise has a procedural spiderweb matrix.
-- **Motion.** Steps ease out; jumps arc, lifting the bead and stretching its
-  shadow. A captured bead bursts into sparks and flies to its captor's tray. The
-  last turn stays traced on the board, and the winner's beads pulse in a wave.
-- **Sound.** Synthesised with numpy: wood taps, stone clacks, and plucked-string
-  phrases in Raag Yaman (Karplus-Strong) for a win, loss or draw.
-
-Everything is baked once per window size and cached, so a frame is mostly blits:
-about 3.3 ms against the 16.7 ms budget for 60 fps. Searches run in a separate
-**process**. On a thread they froze the window for up to 1 s, because every
-pygame blit gives up the GIL and then waits behind the busy search to get it back.
-With the worker process the window holds 60 fps (worst frame 20 ms) while Ustad
-thinks.
-
----
-
-## Engine design
+## The engine
+<!-- --8<-- [start:engine] -->
 
 - **Bitboards.** A position is two 25-bit Python ints. Move generation shifts whole
   bitboards per direction against precomputed masks: about 116k actions/s in pure
@@ -439,7 +391,7 @@ thinks.
 
 ### How it is verified
 
-- **Differential testing.** [`tests/reference.py`](tests/reference.py) is a
+- **Differential testing.** [`tests/reference.py`](https://github.com/SilverUmer21/12_beads_RL_mlops/blob/main/tests/reference.py) is a
   deliberately naive 2D-grid move generator that shares no code with the engine.
   The two must agree on every legal move in over 5,000 positions from random games,
   under each of the 4 capture-rule variants.
@@ -467,7 +419,35 @@ thinks.
 The ladder is ordered: each stronger bot clearly beats the one below it. Draws
 show up mostly between closer opponents, where neither side can force captures.
 
----
+<!-- --8<-- [end:engine] -->
+
+## The desktop client
+
+Before the web game there was a pygame client, and it is still here
+(`python -m barahai.game`). It draws everything in code, with no image or sound files.
+
+| Input | Action |
+|---|---|
+| Click a bead, then a glowing point | Move (or drag the bead there) |
+| Red ring on a point / around a bead | Capture landing spot / the bead you would take |
+| Pulsing brass ring | A capture is available, so one of these beads must jump |
+| `N` / `U` or `Ctrl+Z` / `H` | New game / take back your last turn / hint |
+| `M` / `S` / `L` / `Esc` | Sound on-off / save / load (`~/.barahai/saved_game.json`) / deselect |
+
+You can play the computer with either colour, play a friend on the same screen, or watch
+two bots. The computer has three levels: Naya plays greedily with 30% random moves, Khiladi
+searches 3 turns ahead, and Ustad deepens its search for one second per move.
+
+The look comes from Chiniot sheesham-wood furniture with brass inlay. The wood grain is
+fractal noise. Carnelian (*aqeeq*) and turquoise (*feroza*) beads are shaded per pixel as
+domes, and the carnelian ones let light through and throw an orange glow on the board. A
+jump lifts the bead in an arc and stretches its shadow, and the win, loss and draw sounds
+are plucked-string phrases in Raag Yaman, synthesised with numpy (Karplus-Strong).
+
+Everything is drawn once per window size and cached, so a frame takes about 3.3 ms. The
+search runs in a separate process. On a thread it froze the window for up to a second,
+because every pygame blit releases the GIL and then has to wait for the busy search
+thread to give it back.
 
 ## Autopsy of the legacy C++ version
 
@@ -493,8 +473,6 @@ Line numbers refer to [`twelve_beads.cpp`](https://github.com/SilverUmer21/twelv
 | 16 | Two copy-pasted 200-line game loops; Windows-only `Sleep`, `windows.h` | 484-927 | Fixes have to be made twice; it does not build elsewhere |
 | 17 | `std::thread` started only to call `music.play()` (SFML already streams on its own thread) | 1192 | Pointless thread |
 
----
-
 ## Sources
 
 - H. C. Das-Gupta (1923), "Notes on a Type of Sedentary Game Prevalent in Many Parts of India", *J. Proc. Asiatic Society of Bengal* 19: 71-74. Punjab and Simla, 1919, via [Ludii: Bára Guti](https://ludii.games/data.php?gameId=612)
@@ -502,3 +480,5 @@ Line numbers refer to [`twelve_beads.cpp`](https://github.com/SilverUmer21/twelv
 - [gamerules.com: 12 Beads](https://gamerules.com/rules/12-beads/)
 - [AlignIt Games: Bara Tehni rules](https://alignitgames.com/games/bara-tehni.html)
 - [12beadsgame.com](https://12beadsgame.com/)
+
+The [project plan](docs/PROJECT_PLAN.md) has the research and decisions behind all of this.
